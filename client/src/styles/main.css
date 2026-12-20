@@ -1,0 +1,144 @@
+/* Власні стилі поверх Bootstrap 5. Макет побудовано на CSS Grid і Flexbox. */
+:root {
+  --brand: #1f3a5f;
+  --brand-2: #2f6690;
+  --accent: #f4b942;
+  --bg: #f6f7fb;
+  --radius: 14px;
+}
+
+body {
+  background: var(--bg);
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+
+/* ---- Каркас сторінки: Flexbox, щоб футер завжди був унизу ---- */
+.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+.app-main { flex: 1; }
+
+.site-header { background: var(--brand); position: sticky; top: 0; z-index: 1030; box-shadow: 0 2px 10px rgb(0 0 0 / .15); }
+.brand { font-weight: 700; letter-spacing: .3px; }
+.brand i { color: var(--accent); }
+.header-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+
+.site-footer { background: #14263d; color: #cfd8e3; padding: 2rem 0 1rem; margin-top: 3rem; }
+.site-footer h6 { color: #fff; }
+.footer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; }
+
+/* ---- Hero ---- */
+.hero {
+  background: linear-gradient(135deg, rgb(31 58 95 / .92), rgb(47 102 144 / .85)),
+    radial-gradient(circle at 80% 20%, #f4b94255 0, transparent 40%), var(--brand);
+  color: #fff;
+  padding: 4.5rem 0 4rem;
+}
+.hero__inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1rem; }
+.hero__title { font-size: clamp(1.8rem, 4vw, 3rem); font-weight: 700; }
+.hero__subtitle { opacity: .85; max-width: 560px; }
+
+/* ---- Форма пошуку (перевикористовувана) ---- */
+.search-form { display: grid; grid-template-columns: repeat(2, minmax(140px, 1fr)) minmax(120px, .8fr) auto; gap: .75rem; align-items: end; width: 100%; }
+.search-form--hero { background: #fff; color: #222; padding: 1.25rem; border-radius: var(--radius); max-width: 860px; box-shadow: 0 10px 30px rgb(0 0 0 / .2); text-align: left; }
+.search-form .form-label { font-size: .8rem; margin-bottom: .2rem; color: #555; }
+.search-form__error { grid-column: 1 / -1; }
+.search-panel { background: #fff; border-radius: var(--radius); padding: 1rem; box-shadow: 0 2px 8px rgb(0 0 0 / .05); }
+@media (max-width: 768px) {
+  .search-form { grid-template-columns: 1fr 1fr; }
+  .search-form__submit { grid-column: 1 / -1; }
+}
+
+/* ---- Переваги ---- */
+.features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+.feature { display: flex; gap: .75rem; align-items: flex-start; background: #fff; padding: 1rem; border-radius: var(--radius); }
+.feature i { font-size: 1.6rem; color: var(--brand-2); }
+
+.section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 1rem; flex-wrap: wrap; }
+
+/* ---- Сітка карток номерів: CSS Grid ---- */
+.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.25rem; }
+
+.room-card { border: none; border-radius: var(--radius); overflow: hidden; box-shadow: 0 2px 10px rgb(0 0 0 / .06); transition: transform .15s, box-shadow .15s; }
+.room-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgb(0 0 0 / .1); }
+.room-card__media { position: relative; display: block; text-decoration: none; }
+.room-card__type { position: absolute; top: .75rem; left: .75rem; }
+.room-card__facts { list-style: none; padding: 0; margin: .5rem 0; display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .85rem; color: #555; }
+.room-card__facts i { color: var(--brand-2); }
+.room-card__amenities { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; }
+.room-card__amenities .badge { font-weight: 500; }
+.room-card__footer { display: flex; justify-content: space-between; align-items: center; padding-top: .5rem; }
+.room-card__price { font-weight: 700; color: var(--brand); font-size: 1.15rem; }
+
+/* Зображення / заглушка */
+.room-image { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; }
+.room-image--placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; color: #fff; }
+.room-image--placeholder i { font-size: 2.6rem; opacity: .9; }
+.room-image--placeholder span { font-weight: 600; letter-spacing: 1px; opacity: .85; }
+.room-image--standard { background: linear-gradient(135deg, #5b86e5, #36d1dc); }
+.room-image--deluxe { background: linear-gradient(135deg, #8e54e9, #4776e6); }
+.room-image--family { background: linear-gradient(135deg, #11998e, #38ef7d); }
+.room-image--suite { background: linear-gradient(135deg, #c79081, #dfa579 40%, #f4b942); }
+.room-image--large { border-radius: var(--radius); aspect-ratio: 16 / 8; }
+.room-image--large i { font-size: 4.5rem; }
+
+.rating-stars { color: #f0a500; white-space: nowrap; }
+.rating-stars--input .btn { color: #f0a500; font-size: 1.3rem; }
+
+/* ---- Каталог: бокова панель фільтрів + результати (Grid) ---- */
+.catalog-layout { display: grid; grid-template-columns: 250px 1fr; gap: 1.5rem; align-items: start; }
+.filters { position: sticky; top: 80px; border: none; border-radius: var(--radius); }
+@media (max-width: 900px) {
+  .catalog-layout { grid-template-columns: 1fr; }
+  .filters { position: static; }
+}
+
+/* ---- Сторінка номера ---- */
+.details-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 2rem; align-items: start; }
+.booking-box { position: sticky; top: 80px; border: none; border-radius: var(--radius); }
+.facts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+.facts-grid > div { display: flex; align-items: center; gap: .5rem; background: #fff; border-radius: 10px; padding: .75rem; font-size: .9rem; }
+.facts-grid i { color: var(--brand-2); font-size: 1.2rem; }
+.amenities-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .4rem; font-size: .92rem; }
+.busy-list { display: flex; flex-wrap: wrap; gap: .4rem; }
+.quote { background: var(--bg); border-radius: 10px; padding: .75rem; }
+.reviews { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.review { border: none; border-radius: var(--radius); }
+@media (max-width: 900px) {
+  .details-layout { grid-template-columns: 1fr; }
+  .booking-box { position: static; }
+}
+
+/* ---- Авторизація ---- */
+.auth-page { display: flex; justify-content: center; align-items: center; padding: 3rem 1rem; }
+.auth-card { width: 100%; max-width: 440px; border: none; border-radius: var(--radius); }
+.demo-hint { background: var(--bg); border-radius: 8px; padding: .6rem .75rem; }
+
+/* ---- Кабінет ---- */
+.account-layout { display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; align-items: start; }
+.account-layout .card { border: none; border-radius: var(--radius); }
+.booking-item { display: grid; grid-template-columns: 160px 1fr; overflow: hidden; }
+.booking-item__img { height: 100%; aspect-ratio: auto; min-height: 110px; }
+.booking-item__img i { font-size: 1.8rem; }
+@media (max-width: 900px) { .account-layout { grid-template-columns: 1fr; } }
+@media (max-width: 540px) { .booking-item { grid-template-columns: 1fr; } }
+
+/* ---- Адмінпанель ---- */
+.admin-layout { display: grid; grid-template-columns: 220px 1fr; gap: 1.5rem; align-items: start; }
+.admin-nav { display: flex; flex-direction: column; gap: .25rem; background: #fff; border-radius: var(--radius); padding: .5rem; }
+.admin-nav__item { border: none; background: none; text-align: left; padding: .6rem .8rem; border-radius: 8px; display: flex; gap: .6rem; align-items: center; color: #333; }
+.admin-nav__item:hover { background: var(--bg); }
+.admin-nav__item.active { background: var(--brand); color: #fff; }
+.admin-content { background: #fff; border-radius: var(--radius); padding: 1.25rem; min-width: 0; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+.stat-tile { border: 1px solid #eef0f4; border-radius: var(--radius); }
+.stat-tile i { font-size: 1.4rem; color: var(--brand-2); }
+.stat-tile__value { font-size: 1.6rem; font-weight: 700; color: var(--brand); }
+.stat-tile__label { font-size: .85rem; color: #666; }
+.room-form-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; align-items: start; }
+@media (max-width: 900px) {
+  .admin-layout, .room-form-layout { grid-template-columns: 1fr; }
+  .admin-nav { flex-direction: row; overflow-x: auto; }
+}
+
+/* ---- Порожній стан ---- */
+.empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 3rem 1rem; }
+.empty-state > i { font-size: 3rem; color: #b5bfcc; margin-bottom: .5rem; }
