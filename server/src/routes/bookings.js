@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { db } from '../services/db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isRoomAvailable, withRoomLock } from '../services/availability.js';
-import { validateStay, calcPrice } from '../services/booking.js';
+import { validateStay, findPromo, bookingCode } from '../services/booking.js';
+import { quoteStay } from '../services/pricing.js';
+import { todayStr } from '../utils/dates.js';
 import { HttpError } from '../utils/httpError.js';
 import { requireFields, toPositiveInt } from '../utils/validate.js';
 
@@ -27,12 +29,15 @@ router.post('/', async (req, res) => {
   if (!room || room.active === false) throw new HttpError(404, 'Номер не знайдено');
   const nights = validateStay(checkIn, checkOut);
   const guests = toPositiveInt(req.body.guests, 'guests', { max: room.capacity });
-  const price = calcPrice(room.pricePerNight, nights);
+  const extras = Array.isArray(req.body.extras) ? req.body.extras.map(String) : [];
+  const promo = await findPromo(db, req.body.promo, { nights, today: todayStr() });
+  const price = quoteStay(room, checkIn, checkOut, { guests, extras, promo });
   const booking = await withRoomLock(roomId, async () => {
     if (!(await isRoomAvailable(roomId, checkIn, checkOut))) {
       throw new HttpError(409, 'Номер уже заброньовано на обрані дати');
     }
     return db.insert('bookings', {
+      code: bookingCode(),
       userId: req.user.id,
       roomId,
       checkIn,
@@ -40,12 +45,18 @@ router.post('/', async (req, res) => {
       guests,
       nights,
       pricePerNight: room.pricePerNight,
+      accommodation: price.base,
       discount: price.discount,
+      promoCode: promo ? promo.code : null,
+      promoDiscount: price.promoDiscount,
+      extras: price.extras.map(({ key, label, amount, included }) => ({ key, label, amount, included })),
+      extrasTotal: price.extrasTotal,
       totalPrice: price.total,
       note: String(req.body.note || '').trim().slice(0, 500),
       status: 'pending',
     });
   });
+  if (promo) await db.update('promos', promo.id, { uses: (promo.uses || 0) + 1 });
   res.status(201).json({ booking: await withRoom(booking) });
 });
 

@@ -105,7 +105,7 @@ export default function RoomForm({ room, onSave, onCancel }) {
       </form>
       <div>
         <p className="small text-muted mb-2">Попередній перегляд картки</p>
-        <RoomCard room={preview} actions={<span className="badge text-bg-secondary">перегляд</span>} />
+        <RoomCard room={preview} favorite={false} actions={<span className="badge text-bg-secondary">перегляд</span>} />
       </div>
     </div>
   );

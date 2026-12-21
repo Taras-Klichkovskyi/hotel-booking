@@ -93,7 +93,9 @@ test('повний сценарій бронювання з перевіркою
 
   const quote = await api('GET', `/api/rooms/${room.id}/quote?checkIn=${checkIn}&checkOut=${checkOut}`);
   assert.equal(quote.data.available, true);
-  assert.equal(quote.data.total, room.pricePerNight * 3);
+  assert.equal(quote.data.nights, 3);
+  assert.equal(quote.data.nightly.length, 3);
+  assert.equal(quote.data.total, quote.data.nightly.reduce((s, n) => s + n.price, 0));
 
   const created = await api('POST', '/api/bookings', { token, body: { roomId: room.id, checkIn, checkOut, guests: 1 } });
   assert.equal(created.status, 201);
@@ -207,4 +209,79 @@ test('публічні відгуки і зведення готелю', async (
   const summary = await api('GET', '/api/rooms/summary/public');
   assert.equal(summary.data.rooms, 16);
   assert.ok(summary.data.rating >= 3);
+});
+
+test('промокод і додаткові послуги при бронюванні', async () => {
+  const token = await login('maria@hotel.ua', 'user123');
+  const room = (await api('GET', '/api/rooms')).data.rooms.find((r) => r.number === '105');
+  const checkIn = addDays(t, 260);
+  const checkOut = addDays(t, 264);
+  const bad = await api('GET', `/api/rooms/${room.id}/quote?checkIn=${checkIn}&checkOut=${checkOut}&promo=NOPE`);
+  assert.equal(bad.status, 400);
+  const expired = await api('GET', `/api/rooms/${room.id}/quote?checkIn=${checkIn}&checkOut=${checkOut}&promo=BLACKFRIDAY`);
+  assert.match(expired.data.error, /минув/);
+  assert.equal(expired.status, 400);
+  const q = await api('GET', `/api/rooms/${room.id}/quote?checkIn=${checkIn}&checkOut=${checkOut}&guests=2&promo=welcome10&extras=breakfast,parking`);
+  assert.equal(q.status, 200);
+  assert.equal(q.data.promo.code, 'WELCOME10');
+  assert.equal(q.data.extras.find((e) => e.key === 'breakfast').amount, 250 * 2 * 4);
+  const created = await api('POST', '/api/bookings', {
+    token,
+    body: { roomId: room.id, checkIn, checkOut, guests: 2, promo: 'WELCOME10', extras: ['breakfast', 'parking'] },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.booking.totalPrice, q.data.total);
+  assert.match(created.data.booking.code, /^KZ-\d{6}-[A-Z0-9]{4}$/);
+});
+
+test('фільтри каталогу і пагінація', async () => {
+  const all = (await api('GET', '/api/rooms')).data;
+  const page1 = (await api('GET', '/api/rooms?limit=5&page=1')).data;
+  const page4 = (await api('GET', '/api/rooms?limit=5&page=4')).data;
+  assert.equal(page1.rooms.length, 5);
+  assert.equal(page1.pages, Math.ceil(all.total / 5));
+  assert.equal(page4.rooms.length, all.total - 15);
+  const withJacuzzi = (await api('GET', '/api/rooms?amenities=' + encodeURIComponent('Джакузі,Сніданок'))).data;
+  assert.ok(withJacuzzi.total > 0);
+  assert.ok(withJacuzzi.rooms.every((r) => r.amenities.includes('Джакузі') && r.amenities.includes('Сніданок')));
+  const multiType = (await api('GET', '/api/rooms?type=suite,family')).data;
+  assert.ok(multiType.rooms.every((r) => ['suite', 'family'].includes(r.type)));
+  const top = (await api('GET', '/api/rooms?minRating=4.5')).data;
+  assert.ok(top.rooms.every((r) => r.rating >= 4.5));
+  const meta = (await api('GET', '/api/rooms/meta/filters')).data;
+  assert.ok(meta.amenities.length > 10);
+  assert.ok(meta.maxPrice > meta.minPrice);
+});
+
+test('обрані номери користувача', async () => {
+  const token = await login('ivan@hotel.ua', 'user123');
+  const room = (await api('GET', '/api/rooms')).data.rooms[0];
+  const add = await api('POST', `/api/auth/me/favorites/${room.id}`, { token });
+  assert.deepEqual(add.data.favorites, [room.id]);
+  const list = await api('GET', '/api/auth/me/favorites', { token });
+  assert.equal(list.data.rooms[0].id, room.id);
+  const del = await api('DELETE', `/api/auth/me/favorites/${room.id}`, { token });
+  assert.deepEqual(del.data.favorites, []);
+});
+
+test('адміністратор керує промокодами', async () => {
+  const token = await login('admin@hotel.ua', 'admin123');
+  const created = await api('POST', '/api/admin/promos', { token, body: { code: 'test-20', percent: 20, minNights: 2 } });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.promo.code, 'TEST-20');
+  assert.equal((await api('POST', '/api/admin/promos', { token, body: { code: 'TEST-20', percent: 5 } })).status, 409);
+  assert.equal((await api('POST', '/api/admin/promos', { token, body: { code: 'X', percent: 90 } })).status, 400);
+  const off = await api('PUT', `/api/admin/promos/${created.data.promo.id}`, { token, body: { active: false } });
+  assert.equal(off.data.promo.active, false);
+  const room = (await api('GET', '/api/rooms')).data.rooms[0];
+  const q = await api('GET', `/api/rooms/${room.id}/quote?checkIn=${addDays(t, 300)}&checkOut=${addDays(t, 303)}&promo=TEST-20`);
+  assert.equal(q.status, 400);
+  assert.equal((await api('DELETE', `/api/admin/promos/${created.data.promo.id}`, { token })).status, 204);
+});
+
+test('календар цін і зайнятості номера', async () => {
+  const room = (await api('GET', '/api/rooms')).data.rooms[0];
+  const cal = await api('GET', `/api/rooms/${room.id}/calendar?days=30`);
+  assert.equal(cal.data.days.length, 30);
+  assert.ok(cal.data.days.every((d) => d.price > 0 && typeof d.busy === 'boolean'));
 });

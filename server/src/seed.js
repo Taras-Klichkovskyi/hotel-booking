@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { db } from './services/db.js';
 import { todayStr, addDays } from './utils/dates.js';
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from './config.js';
-import { calcPrice } from './services/booking.js';
+import { quoteStay } from './services/pricing.js';
 
 // Збільшуйте при зміні демо-даних: розгорнутий сайт перезаповнить базу один раз.
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 4;
 
 const id = () => crypto.randomUUID();
 
@@ -106,6 +106,22 @@ const CLIENTS = [
   ['Софія Лисенко', 'sofia@hotel.ua', '+380 66 777 88 99'],
 ];
 
+// Інші гості готелю (згенеровані акаунти з адресами в зарезервованому домені example.com).
+// Прізвища обрано такі, що однаково звучать для жінок і чоловіків.
+const FIRST_NAMES = [
+  ['Оксана', 'oksana'], ['Тарас', 'taras'], ['Ірина', 'iryna'], ['Олег', 'oleh'], ['Юлія', 'yuliia'], ['Богдан', 'bohdan'],
+  ['Катерина', 'kateryna'], ['Максим', 'maksym'], ['Анна', 'anna'], ['Роман', 'roman'], ['Вікторія', 'viktoriia'], ['Сергій', 'serhii'],
+  ['Галина', 'halyna'], ['Василь', 'vasyl'], ['Христина', 'khrystyna'], ['Назар', 'nazar'], ['Ольга', 'olha'], ['Павло', 'pavlo'],
+  ['Діана', 'diana'], ['Юрій', 'yurii'], ['Мар’яна', 'mariana'], ['Остап', 'ostap'], ['Людмила', 'liudmyla'], ['Віталій', 'vitalii'],
+];
+const LAST_NAMES = [
+  ['Петренко', 'petrenko'], ['Бондаренко', 'bondarenko'], ['Савчук', 'savchuk'], ['Поліщук', 'polishchuk'], ['Марченко', 'marchenko'],
+  ['Руденко', 'rudenko'], ['Гнатюк', 'hnatiuk'], ['Олійник', 'oliinyk'], ['Ковальчук', 'kovalchuk'], ['Литвиненко', 'lytvynenko'],
+  ['Павленко', 'pavlenko'], ['Романюк', 'romaniuk'], ['Кузьменко', 'kuzmenko'], ['Дорошенко', 'doroshenko'], ['Федорук', 'fedoruk'],
+  ['Гуменюк', 'humeniuk'], ['Яковенко', 'yakovenko'], ['Мисник', 'mysnyk'], ['Стасюк', 'stasiuk'], ['Тимошенко', 'tymoshenko'],
+];
+const GUESTS_COUNT = 48;
+
 const REVIEW_TEXTS = {
   5: [
     'Все чудово! Чисто, тихо, персонал дуже привітний. Обов’язково повернемось.',
@@ -130,6 +146,14 @@ const REVIEW_TEXTS = {
   3: ['Непогано за свою ціну, але чутно сусідів за стіною.', 'Нормально на одну ніч, але душ слабенький.'],
 };
 
+// Промокоди (validFrom/validTo відносно сьогоднішньої дати задаються в seed()).
+const PROMOS = [
+  { code: 'WELCOME10', percent: 10, description: 'Знижка 10% на перше бронювання', minNights: null, maxUses: null },
+  { code: 'WINTER15', percent: 15, description: 'Зимова пропозиція від 3 ночей', minNights: 3, maxUses: 200 },
+  { code: 'STUDENT5', percent: 5, description: 'Знижка для студентів', minNights: null, maxUses: null },
+  { code: 'BLACKFRIDAY', percent: 20, description: 'Чорна п’ятниця: тиждень знижок (завершена)', minNights: null, maxUses: 50 },
+];
+
 const MESSAGES = [
   ['Ольга', 'olga@example.com', 'Чи можна заселитися з собакою середнього розміру?'],
   ['Петро', 'petro@example.com', 'Цікавить конференц-зала на 20 осіб 15 січня. Яка вартість?'],
@@ -152,9 +176,35 @@ export async function seed({ log = true } = {}) {
     passwordHash: await bcrypt.hash(ADMIN_PASSWORD || 'admin123', 10),
   });
   const clientHash = await bcrypt.hash('user123', 10);
+  // Дата реєстрації кожного клієнта — раніше за його перше бронювання (бронювання починаються з −210 днів).
   const clients = CLIENTS.map(([name, email, phone], i) =>
-    stamp({ name, email, phone, role: 'user', blocked: false, passwordHash: clientHash }, `${addDays(t, -150 + i * 12)}T10:00:00.000Z`),
+    stamp({ name, email, phone, role: 'user', blocked: false, passwordHash: clientHash }, `${addDays(t, -400 + i * 10)}T10:00:00.000Z`),
   );
+  const guestsList = [];
+  const usedEmails = new Set();
+  while (guestsList.length < GUESTS_COUNT) {
+    const [first, firstLat] = pick(FIRST_NAMES);
+    const [last, lastLat] = pick(LAST_NAMES);
+    const email = `${firstLat}.${lastLat}@example.com`;
+    if (usedEmails.has(email)) continue;
+    usedEmails.add(email);
+    const phone = `+380 ${pick(['50', '63', '66', '67', '68', '73', '93', '95', '97', '98'])} ${String(100 + Math.floor(random() * 900))} ${String(10 + Math.floor(random() * 90))} ${String(10 + Math.floor(random() * 90))}`;
+    guestsList.push(stamp(
+      { name: `${first} ${last}`, email, phone, role: 'user', blocked: false, passwordHash: clientHash },
+      `${addDays(t, -330 + guestsList.length * 2)}T${String(8 + (guestsList.length % 12)).padStart(2, '0')}:15:00.000Z`,
+    ));
+  }
+  // Один гість заблокований — щоб у адмінпанелі було видно цей стан.
+  guestsList[guestsList.length - 1].blocked = true;
+  const otherDemo = clients.slice(1);
+  // Розподіл бронювань: демо-клієнтка Олена має кілька поїздок, інші демо-клієнти — по ~10, решта — гості.
+  const pickGuest = () => {
+    const r = random();
+    if (r < 0.014) return clients[0];
+    if (r < 0.13) return pick(otherDemo);
+    return pick(guestsList.slice(0, -1));
+  };
+  const promoWindow = [addDays(t, -32), addDays(t, -25)]; // тиждень «Чорної п’ятниці»
 
   const rooms = ROOMS.map(([number, title, type, pricePerNight, capacity, beds, area, floor, amenities, description, photos]) =>
     stamp({
@@ -165,6 +215,7 @@ export async function seed({ log = true } = {}) {
     }),
   );
 
+  const promoUses = {};
   // Бронювання: для кожного номера послідовно генеруємо проживання від -180 до +60 днів без перетинів.
   const bookings = [];
   for (const room of rooms) {
@@ -174,25 +225,41 @@ export async function seed({ log = true } = {}) {
       if (random() < 0.62) {
         const checkIn = addDays(t, day);
         const checkOut = addDays(t, day + nights);
-        const user = pick(clients);
+        const user = pickGuest();
         let status;
         if (checkOut <= t) status = random() < 0.9 ? 'completed' : 'cancelled';
         else if (checkIn <= t) status = 'confirmed';
         else status = random() < 0.55 ? 'confirmed' : random() < 0.8 ? 'pending' : 'cancelled';
-        const price = calcPrice(room.pricePerNight, nights);
+        const guests = 1 + Math.floor(random() * room.capacity);
+        const extras = ['breakfast', 'parking', 'transfer', 'lateCheckout'].filter((_, i) => random() < [0.45, 0.25, 0.15, 0.1][i]);
+        const createdDay = addDays(checkIn, -(3 + Math.floor(random() * 25)));
+        const created = new Date(`${createdDay}T09:00:00.000Z`);
+        // Промокод: «Чорна п’ятниця» — лише для бронювань, створених у тиждень акції; інші — випадково.
+        const inBlackFriday = createdDay >= promoWindow[0] && createdDay <= promoWindow[1];
+        const promo = inBlackFriday && random() < 0.5
+          ? PROMOS.find((p) => p.code === 'BLACKFRIDAY')
+          : random() < 0.12 ? pick(PROMOS.filter((p) => p.code !== 'BLACKFRIDAY' && (!p.minNights || nights >= p.minNights))) : null;
+        const price = quoteStay(room, checkIn, checkOut, { guests, extras, promo });
+        if (promo) promoUses[promo.code] = (promoUses[promo.code] || 0) + 1;
         bookings.push(stamp({
+          code: `KZ-${created.toISOString().slice(2, 10).replace(/-/g, '')}-${Math.floor(random() * 1679616).toString(36).toUpperCase().padStart(4, '0')}`,
           userId: user.id,
           roomId: room.id,
           checkIn,
           checkOut,
-          guests: 1 + Math.floor(random() * room.capacity),
+          guests,
           nights,
           pricePerNight: room.pricePerNight,
+          accommodation: price.base,
           discount: price.discount,
+          promoCode: promo ? promo.code : null,
+          promoDiscount: price.promoDiscount,
+          extras: price.extras.map(({ key, label, amount, included }) => ({ key, label, amount, included })),
+          extrasTotal: price.extrasTotal,
           totalPrice: price.total,
-          note: random() < 0.15 ? pick(['Пізній заїзд після 22:00', 'Потрібне дитяче ліжечко', 'Номер на вищому поверсі, якщо можливо', 'Святкуємо річницю']) : '',
+          note: random() < 0.15 ? pick(['Пізній заїзд після 22:00', 'Потрібне дитяче ліжечко', 'Номер на вищому поверсі, якщо можливо', 'Святкуємо річницю', 'Алергія на пір’я — прохання гіпоалергенні подушки']) : '',
           status,
-        }, `${addDays(checkIn, -(3 + Math.floor(random() * 25)))}T09:00:00.000Z`));
+        }, created.toISOString()));
       }
       day += nights + Math.floor(random() * 4);
     }
@@ -214,24 +281,37 @@ export async function seed({ log = true } = {}) {
   const olena = clients[0];
   const demoRoom = rooms.find((r) => r.number === '103');
   const demoIn = addDays(t, 75);
-  const demoPrice = calcPrice(demoRoom.pricePerNight, 3);
+  const demoOut = addDays(demoIn, 3);
+  const demoPrice = quoteStay(demoRoom, demoIn, demoOut, { guests: 1, extras: ['breakfast'] });
   bookings.push(stamp({
-    userId: olena.id, roomId: demoRoom.id, checkIn: demoIn, checkOut: addDays(demoIn, 3), guests: 1, nights: 3,
-    pricePerNight: demoRoom.pricePerNight, discount: demoPrice.discount, totalPrice: demoPrice.total, note: '', status: 'pending',
+    code: 'KZ-DEMO-0001', userId: olena.id, roomId: demoRoom.id, checkIn: demoIn, checkOut: demoOut, guests: 1, nights: 3,
+    pricePerNight: demoRoom.pricePerNight, accommodation: demoPrice.base, discount: demoPrice.discount, promoCode: null, promoDiscount: 0,
+    extras: demoPrice.extras.map(({ key, label, amount, included }) => ({ key, label, amount, included })), extrasTotal: demoPrice.extrasTotal,
+    totalPrice: demoPrice.total, note: '', status: 'pending',
   }));
+  olena.favorites = rooms.filter((r) => ['202', '402', '501'].includes(r.number)).map((r) => r.id);
 
   const messages = MESSAGES.map(([name, email, text], i) =>
     stamp({ name, email, phone: '', text, status: i === 0 ? 'answered' : 'new' }, `${addDays(t, -i - 1)}T08:30:00.000Z`),
   );
 
-  await db.replaceAll('users', [admin, ...clients]);
+  await db.replaceAll('users', [admin, ...clients, ...guestsList]);
   await db.replaceAll('rooms', rooms);
   await db.replaceAll('bookings', bookings);
   await db.replaceAll('reviews', reviews);
+  const promos = PROMOS.map((p) => stamp({
+    ...p,
+    validFrom: p.code === 'BLACKFRIDAY' ? promoWindow[0] : addDays(t, -200),
+    validTo: p.code === 'BLACKFRIDAY' ? promoWindow[1] : p.code === 'WINTER15' ? addDays(t, 75) : null,
+    active: true,
+    uses: promoUses[p.code] || 0,
+  }));
+
   await db.replaceAll('messages', messages);
+  await db.replaceAll('promos', promos);
   await db.replaceAll('meta', [{ id: 'seed', version: SEED_VERSION, seededAt: now, createdAt: now, updatedAt: now }]);
   if (log) {
-    console.log(`Демо-дані v${SEED_VERSION}: ${rooms.length} номерів, ${clients.length + 1} користувачів, ${bookings.length} бронювань, ${reviews.length} відгуків.`);
+    console.log(`Демо-дані v${SEED_VERSION}: ${rooms.length} номерів, ${clients.length + guestsList.length + 1} користувачів, ${bookings.length} бронювань, ${reviews.length} відгуків, ${promos.length} промокоди.`);
     console.log(`Вхід клієнта: user@hotel.ua / user123; адміністратора: ${ADMIN_EMAIL}${ADMIN_PASSWORD ? ' (пароль з ADMIN_PASSWORD)' : ' / admin123'}`);
   }
 }

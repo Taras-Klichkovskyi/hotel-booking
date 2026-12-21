@@ -1,23 +1,22 @@
 import { Router } from 'express';
 import { db } from '../services/db.js';
 import { busyRoomIds, activeBookingsForRoom, isRoomAvailable } from '../services/availability.js';
-import { validateStay, calcPrice } from '../services/booking.js';
+import { validateStay, findPromo } from '../services/booking.js';
+import { quoteStay, EXTRAS, SEASONS, WEEKEND_RATE, LONG_STAY, nightPrice } from '../services/pricing.js';
 import { requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../utils/httpError.js';
 import { toPositiveInt } from '../utils/validate.js';
-import { todayStr } from '../utils/dates.js';
+import { todayStr, addDays, isValidDate } from '../utils/dates.js';
+
+import { ratingsMap, withRating } from '../services/ratings.js';
 
 const router = Router();
 
-async function withRating(room) {
-  const reviews = await db.find('reviews', { roomId: room.id });
-  const rating = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : null;
-  return { ...room, rating: rating && Math.round(rating * 10) / 10, reviewsCount: reviews.length };
-}
+const list = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
 
-// GET /api/rooms?checkIn&checkOut&guests&type&minPrice&maxPrice&q&sort
+// GET /api/rooms?checkIn&checkOut&guests&type&minPrice&maxPrice&q&amenities&minRating&minArea&floor&sort&page&limit
 router.get('/', async (req, res) => {
-  const { checkIn, checkOut, guests, type, minPrice, maxPrice, q, sort = 'price-asc' } = req.query;
+  const { checkIn, checkOut, guests, minPrice, maxPrice, q, minRating, minArea, sort = 'price-asc' } = req.query;
   let rooms = await db.find('rooms', { active: { $ne: false } });
 
   if (checkIn || checkOut) {
@@ -29,9 +28,16 @@ router.get('/', async (req, res) => {
     const g = toPositiveInt(guests, 'guests', { max: 20 });
     rooms = rooms.filter((r) => r.capacity >= g);
   }
-  if (type) rooms = rooms.filter((r) => r.type === type);
+  const types = list(req.query.type);
+  if (types.length) rooms = rooms.filter((r) => types.includes(r.type));
   if (minPrice) rooms = rooms.filter((r) => r.pricePerNight >= Number(minPrice));
   if (maxPrice) rooms = rooms.filter((r) => r.pricePerNight <= Number(maxPrice));
+  if (minArea) rooms = rooms.filter((r) => (r.area || 0) >= Number(minArea));
+  const floors = list(req.query.floor).map(Number);
+  if (floors.length) rooms = rooms.filter((r) => floors.includes(r.floor));
+  // Номер має містити ВСІ обрані зручності.
+  const amenities = list(req.query.amenities);
+  if (amenities.length) rooms = rooms.filter((r) => amenities.every((a) => (r.amenities || []).includes(a)));
   if (q) {
     const needle = String(q).toLowerCase();
     rooms = rooms.filter((r) =>
@@ -39,15 +45,39 @@ router.get('/', async (req, res) => {
     );
   }
 
-  let result = await Promise.all(rooms.map(withRating));
+  const ratings = await ratingsMap();
+  let result = rooms.map((r) => withRating(r, ratings));
+  if (minRating) result = result.filter((r) => (r.rating || 0) >= Number(minRating));
+
   const sorters = {
     'price-asc': (a, b) => a.pricePerNight - b.pricePerNight,
     'price-desc': (a, b) => b.pricePerNight - a.pricePerNight,
-    rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+    rating: (a, b) => (b.rating || 0) - (a.rating || 0) || b.reviewsCount - a.reviewsCount,
     capacity: (a, b) => b.capacity - a.capacity,
+    area: (a, b) => (b.area || 0) - (a.area || 0),
   };
-  result = result.sort(sorters[sort] || sorters['price-asc']);
-  res.json({ rooms: result, total: result.length });
+  result.sort(sorters[sort] || sorters['price-asc']);
+
+  // Пагінація (якщо передано limit).
+  const total = result.length;
+  const limit = req.query.limit ? toPositiveInt(req.query.limit, 'limit', { max: 100 }) : total || 1;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(req.query.page ? toPositiveInt(req.query.page, 'page', { max: 10000 }) : 1, pages);
+  res.json({ rooms: result.slice((page - 1) * limit, page * limit), total, page, pages });
+});
+
+// Дані для побудови фільтрів у каталозі: усі зручності, поверхи, діапазон цін.
+router.get('/meta/filters', async (_req, res) => {
+  const rooms = await db.find('rooms', { active: { $ne: false } });
+  const counts = new Map();
+  for (const r of rooms) for (const a of r.amenities || []) counts.set(a, (counts.get(a) || 0) + 1);
+  const prices = rooms.map((r) => r.pricePerNight);
+  res.json({
+    amenities: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
+    floors: [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b),
+    minPrice: prices.length ? Math.min(...prices) : 0,
+    maxPrice: prices.length ? Math.max(...prices) : 0,
+  });
 });
 
 // Останні відгуки гостей для головної сторінки.
@@ -85,7 +115,7 @@ router.get('/summary/public', async (_req, res) => {
 router.get('/:id', async (req, res) => {
   const room = await db.findById('rooms', req.params.id);
   if (!room || room.active === false) throw new HttpError(404, 'Номер не знайдено');
-  res.json({ room: await withRating(room) });
+  res.json({ room: withRating(room, await ratingsMap()) });
 });
 
 // Зайняті періоди (без персональних даних) — для календаря на сторінці номера.
@@ -100,14 +130,37 @@ router.get('/:id/busy', async (req, res) => {
   });
 });
 
+// Ціни на кожну ніч у діапазоні (для календаря доступності на сторінці номера).
+router.get('/:id/calendar', async (req, res) => {
+  const room = await db.findById('rooms', req.params.id);
+  if (!room || room.active === false) throw new HttpError(404, 'Номер не знайдено');
+  const from = isValidDate(req.query.from) ? req.query.from : todayStr();
+  const days = Math.min(Number(req.query.days) || 62, 120);
+  const bookings = await activeBookingsForRoom(room.id);
+  const result = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(from, i);
+    const busy = bookings.some((b) => b.checkIn <= date && date < b.checkOut);
+    result.push({ ...nightPrice(room.pricePerNight, date), busy });
+  }
+  res.json({ days: result });
+});
+
+// Правила ціноутворення і додаткові послуги (для форми бронювання).
+router.get('/meta/pricing', (_req, res) => {
+  res.json({ extras: EXTRAS, seasons: SEASONS, weekendRate: WEEKEND_RATE, longStay: LONG_STAY });
+});
+
 // Перевірка доступності та розрахунок вартості перед бронюванням.
 router.get('/:id/quote', async (req, res) => {
   const room = await db.findById('rooms', req.params.id);
   if (!room || room.active === false) throw new HttpError(404, 'Номер не знайдено');
   const { checkIn, checkOut } = req.query;
   const nights = validateStay(checkIn, checkOut);
+  const guests = req.query.guests ? toPositiveInt(req.query.guests, 'guests', { max: room.capacity }) : 1;
   const available = await isRoomAvailable(room.id, checkIn, checkOut);
-  res.json({ available, nights, ...calcPrice(room.pricePerNight, nights) });
+  const promo = await findPromo(db, req.query.promo, { nights, today: todayStr() });
+  res.json({ available, ...quoteStay(room, checkIn, checkOut, { guests, extras: list(req.query.extras), promo }) });
 });
 
 router.get('/:id/reviews', async (req, res) => {

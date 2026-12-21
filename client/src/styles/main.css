@@ -57,7 +57,7 @@ body {
 /* ---- Сітка карток номерів: CSS Grid ---- */
 .room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.25rem; }
 
-.room-card { border: none; border-radius: var(--radius); overflow: hidden; box-shadow: 0 2px 10px rgb(0 0 0 / .06); transition: transform .15s, box-shadow .15s; }
+.room-card { position: relative; border: none; border-radius: var(--radius); overflow: hidden; box-shadow: 0 2px 10px rgb(0 0 0 / .06); transition: transform .15s, box-shadow .15s; }
 .room-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgb(0 0 0 / .1); }
 .room-card__media { position: relative; display: block; text-decoration: none; }
 .room-card__type { position: absolute; top: .75rem; left: .75rem; }
@@ -65,7 +65,8 @@ body {
 .room-card__facts i { color: var(--brand-2); }
 .room-card__amenities { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; }
 .room-card__amenities .badge { font-weight: 500; }
-.room-card__footer { display: flex; justify-content: space-between; align-items: center; padding-top: .5rem; }
+.room-card__footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; padding-top: .5rem; }
+.room-card__footer > div { white-space: nowrap; }
 .room-card__price { font-weight: 700; color: var(--brand); font-size: 1.15rem; }
 
 /* Зображення / заглушка */
@@ -216,3 +217,57 @@ body {
 .bar-chart__label { font-size: .75rem; color: #777; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .message-item { border: 1px solid #eef0f4; border-radius: 10px; padding: .75rem 1rem; }
 .message-item--new { border-left: 4px solid var(--accent); background: #fffdf5; }
+
+/* ---- Обране ---- */
+.favorite-btn {
+  width: 36px; height: 36px; border-radius: 50%; border: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgb(255 255 255 / .92); color: #c0392b; font-size: 1.05rem;
+  box-shadow: 0 2px 6px rgb(0 0 0 / .15); transition: transform .15s;
+}
+.favorite-btn:hover { transform: scale(1.1); }
+.favorite-btn:disabled { opacity: .7; }
+.favorite-btn--inline { box-shadow: none; border: 1px solid #e3e3e3; }
+.room-card__fav { position: absolute; top: .6rem; right: .6rem; z-index: 2; }
+.room-grid--2 { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
+/* ---- Фільтри каталогу ---- */
+.filters { display: flex; flex-direction: column; max-height: calc(100vh - 100px); overflow-y: auto; }
+.filter-checks .form-check { margin-bottom: .15rem; }
+.floor-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.floor-chips .btn { min-width: 36px; }
+
+/* ---- Календар зайнятості ---- */
+.avail-cal { background: #fff; border-radius: var(--radius); padding: 1rem; box-shadow: 0 2px 10px rgb(0 0 0 / .05); }
+.avail-cal__months { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
+.avail-cal__title { text-align: center; font-weight: 600; margin-bottom: .5rem; }
+.avail-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.avail-cal__wd { text-align: center; font-size: .7rem; color: #888; }
+.avail-cal__day {
+  border: none; border-radius: 6px; background: #eef6ee; padding: .2rem 0; line-height: 1.1;
+  display: flex; flex-direction: column; align-items: center; font-size: .8rem; min-height: 38px; justify-content: center;
+}
+.avail-cal__day small { font-size: .62rem; color: #4a7a4a; }
+.avail-cal__day.is-high { background: #fff4dc; }
+.avail-cal__day.is-high small { color: #9a6b00; }
+.avail-cal__day.is-low { background: #e6f2fb; }
+.avail-cal__day.is-low small { color: #2f6690; }
+.avail-cal__day.is-weekend span { font-weight: 600; }
+.avail-cal__day.is-busy { background: #f3d6d6; color: #a33; text-decoration: line-through; cursor: not-allowed; }
+.avail-cal__day.is-past, .avail-cal__day:disabled { background: transparent; color: #bbb; }
+.avail-cal__day.is-range { background: var(--brand-2); color: #fff; }
+.avail-cal__day.is-range small { color: #dfe8f3; }
+.avail-cal__day.is-edge { background: var(--brand); color: #fff; }
+.avail-cal__day.is-edge small { color: #dfe8f3; }
+.avail-cal__day:not(:disabled):not(.is-busy):hover { outline: 2px solid var(--brand-2); }
+.avail-cal__legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .75rem; }
+.avail-cal__legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; }
+.dot--free { background: #d4ead4; } .dot--busy { background: #f3d6d6; }
+.dot--high { background: #ffe5a8; } .dot--low { background: #cfe5f6; } .dot--sel { background: var(--brand-2); }
+
+/* ---- Розрахунок вартості ---- */
+.quote summary { cursor: pointer; list-style: none; }
+.quote summary::-webkit-details-marker { display: none; }
+.quote summary span:first-child::after { content: ' ▾'; color: #999; font-size: .75em; }
+.quote__nights { list-style: none; padding: .25rem 0 .5rem .5rem; margin: 0; max-height: 180px; overflow-y: auto; }
+.quote__nights li { display: flex; justify-content: space-between; gap: .5rem; color: #555; padding: 1px 0; }

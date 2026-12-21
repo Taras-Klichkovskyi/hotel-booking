@@ -30,6 +30,8 @@ export function createMongoStore(uri, dbName) {
         col('reviews').createIndex({ roomId: 1, userId: 1 }, { unique: true }),
         col('messages').createIndex({ id: 1 }, { unique: true }),
         col('meta').createIndex({ id: 1 }, { unique: true }),
+        col('promos').createIndex({ id: 1 }, { unique: true }),
+        col('promos').createIndex({ code: 1 }, { unique: true }),
       ]);
     },
     async close() {

@@ -3,7 +3,7 @@ import { db } from '../services/db.js';
 import { requireAuth, requireRole, publicUser } from '../middleware/auth.js';
 import { HttpError } from '../utils/httpError.js';
 import { requireFields, toPositiveInt, toPositiveNumber } from '../utils/validate.js';
-import { todayStr } from '../utils/dates.js';
+import { todayStr, isValidDate } from '../utils/dates.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -64,6 +64,7 @@ router.get('/stats', async (_req, res) => {
 // ---- Бронювання ----
 router.get('/bookings', async (req, res) => {
   const { status } = req.query;
+  const q = String(req.query.q || '').trim().toLowerCase();
   const [bookings, rooms, users] = await Promise.all([db.all('bookings'), db.all('rooms'), db.all('users')]);
   const list = bookings
     .filter((b) => !status || b.status === status)
@@ -76,7 +77,8 @@ router.get('/bookings', async (req, res) => {
         room: room && { id: room.id, number: room.number, title: room.title },
         user: user && { id: user.id, name: user.name, email: user.email, phone: user.phone },
       };
-    });
+    })
+    .filter((b) => !q || [b.code, b.user?.name, b.user?.email, b.room?.number, b.room?.title].join(' ').toLowerCase().includes(q));
   res.json({ bookings: list });
 });
 
@@ -153,6 +155,55 @@ router.delete('/rooms/:id', async (req, res) => {
     throw new HttpError(409, 'Номер має активні бронювання. Деактивуйте його замість видалення');
   }
   if (!(await db.remove('rooms', req.params.id))) throw new HttpError(404, 'Номер не знайдено');
+  res.status(204).end();
+});
+
+// ---- Промокоди ----
+function parsePromo(body, partial = false) {
+  if (!partial) requireFields(body, ['code', 'percent']);
+  const p = {};
+  if (body.code !== undefined) {
+    p.code = String(body.code).trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,20}$/.test(p.code)) throw new HttpError(400, 'Код: 3–20 латинських літер, цифр, - або _');
+  }
+  if (body.percent !== undefined) p.percent = toPositiveInt(body.percent, 'percent', { min: 1, max: 50 });
+  if (body.description !== undefined) p.description = String(body.description).trim().slice(0, 200);
+  for (const k of ['validFrom', 'validTo']) {
+    if (body[k] !== undefined) {
+      if (body[k] && !isValidDate(body[k])) throw new HttpError(400, `Некоректна дата ${k}`);
+      p[k] = body[k] || null;
+    }
+  }
+  if (body.maxUses !== undefined) p.maxUses = body.maxUses ? toPositiveInt(body.maxUses, 'maxUses', { max: 100000 }) : null;
+  if (body.minNights !== undefined) p.minNights = body.minNights ? toPositiveInt(body.minNights, 'minNights', { max: 30 }) : null;
+  if (body.active !== undefined) p.active = Boolean(body.active);
+  return p;
+}
+
+router.get('/promos', async (_req, res) => {
+  const list = await db.all('promos');
+  res.json({ promos: list.sort((a, b) => a.code.localeCompare(b.code)) });
+});
+
+router.post('/promos', async (req, res) => {
+  const data = parsePromo(req.body);
+  if (await db.findOne('promos', { code: data.code })) throw new HttpError(409, 'Такий промокод уже існує');
+  const promo = await db.insert('promos', { description: '', validFrom: null, validTo: null, maxUses: null, minNights: null, active: true, uses: 0, ...data });
+  res.status(201).json({ promo });
+});
+
+router.put('/promos/:id', async (req, res) => {
+  const data = parsePromo(req.body, true);
+  if (data.code && (await db.findOne('promos', { code: data.code, id: { $ne: req.params.id } }))) {
+    throw new HttpError(409, 'Такий промокод уже існує');
+  }
+  const promo = await db.update('promos', req.params.id, data);
+  if (!promo) throw new HttpError(404, 'Промокод не знайдено');
+  res.json({ promo });
+});
+
+router.delete('/promos/:id', async (req, res) => {
+  if (!(await db.remove('promos', req.params.id))) throw new HttpError(404, 'Промокод не знайдено');
   res.status(204).end();
 });
 

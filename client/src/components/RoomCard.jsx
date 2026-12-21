@@ -1,11 +1,13 @@
 // Перевикористовувана компонента картки номера.
-// Використовується на сторінках: Головна, Каталог, Сторінка номера (схожі номери), Адмінпанель (попередній перегляд).
+// Використовується на сторінках: Головна, Каталог, Сторінка номера (схожі номери), Кабінет (обране),
+// Адмінпанель (попередній перегляд).
 import { Link } from 'react-router-dom';
 import RoomImage from './RoomImage.jsx';
 import RatingStars from './RatingStars.jsx';
+import FavoriteButton from './FavoriteButton.jsx';
 import { ROOM_TYPES, formatMoney } from '../utils/format.js';
 
-export default function RoomCard({ room, search, compact = false, actions }) {
+export default function RoomCard({ room, search, compact = false, actions, favorite = true }) {
   const params = new URLSearchParams(
     Object.entries(search || {}).filter(([k, v]) => v && ['checkIn', 'checkOut', 'guests'].includes(k)),
   ).toString();
@@ -17,6 +19,7 @@ export default function RoomCard({ room, search, compact = false, actions }) {
         <RoomImage room={room} />
         <span className="badge bg-dark room-card__type">{ROOM_TYPES[room.type]}</span>
       </Link>
+      {favorite && <FavoriteButton roomId={room.id} className="room-card__fav" />}
       <div className="card-body d-flex flex-column">
         <h5 className="card-title mb-1">
           <Link to={href} className="text-reset text-decoration-none">{room.title}</Link>

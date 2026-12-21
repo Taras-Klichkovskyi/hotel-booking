@@ -4,12 +4,14 @@ import AdminBookings from './AdminBookings.jsx';
 import AdminRooms from './AdminRooms.jsx';
 import AdminUsers from './AdminUsers.jsx';
 import AdminMessages from './AdminMessages.jsx';
+import AdminPromos from './AdminPromos.jsx';
 import useTitle from '../../hooks/useTitle.js';
 
 const TABS = [
   ['stats', 'Огляд', 'bi-speedometer2', AdminStats],
   ['bookings', 'Бронювання', 'bi-calendar-check', AdminBookings],
   ['rooms', 'Номери', 'bi-door-open', AdminRooms],
+  ['promos', 'Промокоди', 'bi-ticket-perforated', AdminPromos],
   ['users', 'Користувачі', 'bi-people', AdminUsers],
   ['messages', 'Звернення', 'bi-envelope', AdminMessages],
 ];

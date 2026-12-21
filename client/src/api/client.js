@@ -39,11 +39,18 @@ export const api = {
   register: (data) => request('POST', '/auth/register', data),
   me: () => request('GET', '/auth/me'),
   updateProfile: (data) => request('PUT', '/auth/me', data),
+  favorites: () => request('GET', '/auth/me/favorites'),
+  addFavorite: (roomId) => request('POST', `/auth/me/favorites/${roomId}`),
+  removeFavorite: (roomId) => request('DELETE', `/auth/me/favorites/${roomId}`),
   // номери
   rooms: (params = {}) => request('GET', `/rooms${qs(params)}`),
   room: (id) => request('GET', `/rooms/${id}`),
   roomBusy: (id) => request('GET', `/rooms/${id}/busy`),
-  quote: (id, checkIn, checkOut) => request('GET', `/rooms/${id}/quote${qs({ checkIn, checkOut })}`),
+  quote: (id, { checkIn, checkOut, guests, promo, extras = [] }) =>
+    request('GET', `/rooms/${id}/quote${qs({ checkIn, checkOut, guests, promo, extras: extras.join(',') })}`),
+  roomCalendar: (id, from, days = 62) => request('GET', `/rooms/${id}/calendar${qs({ from, days })}`),
+  filterMeta: () => request('GET', '/rooms/meta/filters'),
+  pricingMeta: () => request('GET', '/rooms/meta/pricing'),
   reviews: (id) => request('GET', `/rooms/${id}/reviews`),
   addReview: (id, data) => request('POST', `/rooms/${id}/reviews`, data),
   // бронювання
@@ -53,7 +60,7 @@ export const api = {
   // адміністрування
   admin: {
     stats: () => request('GET', '/admin/stats'),
-    bookings: (status) => request('GET', `/admin/bookings${qs({ status })}`),
+    bookings: (status, q) => request('GET', `/admin/bookings${qs({ status, q })}`),
     setBookingStatus: (id, status) => request('PATCH', `/admin/bookings/${id}`, { status }),
     rooms: () => request('GET', '/admin/rooms'),
     createRoom: (data) => request('POST', '/admin/rooms', data),
@@ -70,3 +77,7 @@ api.sendMessage = (data) => request('POST', '/messages', data);
 api.admin.messages = () => request('GET', '/admin/messages');
 api.admin.setMessageStatus = (id, status) => request('PATCH', `/admin/messages/${id}`, { status });
 api.admin.deleteMessage = (id) => request('DELETE', `/admin/messages/${id}`);
+api.admin.promos = () => request('GET', '/admin/promos');
+api.admin.createPromo = (data) => request('POST', '/admin/promos', data);
+api.admin.updatePromo = (id, data) => request('PUT', `/admin/promos/${id}`, data);
+api.admin.deletePromo = (id) => request('DELETE', `/admin/promos/${id}`);

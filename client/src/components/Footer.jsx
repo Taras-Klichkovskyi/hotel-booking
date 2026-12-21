@@ -23,7 +23,7 @@ export default function Footer() {
           <h6>Контакти</h6>
           <p className="small mb-0"><i className="bi bi-telephone me-1" />{HOTEL.phone}</p>
           <p className="small mb-0"><i className="bi bi-envelope me-1" />{HOTEL.email}</p>
-          <p className="small mb-0 mt-2">Знижка 10% при проживанні від 7 ночей.</p>
+          <p className="small mb-0 mt-2">Від 7 ночей — знижка 10%, від 14 ночей — 15%.</p>
         </div>
       </div>
       <p className="text-center small mt-3 mb-0 opacity-75">© {new Date().getFullYear()} Курсова робота «Веб-орієнтована система бронювання готелю»</p>

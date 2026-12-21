@@ -4,6 +4,8 @@ import RoomGallery from '../components/RoomGallery.jsx';
 import ReviewCard from '../components/ReviewCard.jsx';
 import useTitle from '../hooks/useTitle.js';
 import RoomCard from '../components/RoomCard.jsx';
+import AvailabilityCalendar from '../components/AvailabilityCalendar.jsx';
+import FavoriteButton from '../components/FavoriteButton.jsx';
 import RatingStars from '../components/RatingStars.jsx';
 import Loader from '../components/Loader.jsx';
 import Alert from '../components/Alert.jsx';
@@ -19,7 +21,8 @@ export default function RoomDetails() {
 
   const [room, setRoom] = useState(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState([]);
+  const [calendarKey, setCalendarKey] = useState(0);
+  const [extrasMeta, setExtrasMeta] = useState({});
   const [reviews, setReviews] = useState([]);
   const [similar, setSimilar] = useState([]);
   const [form, setForm] = useState({
@@ -28,6 +31,10 @@ export default function RoomDetails() {
     guests: params.get('guests') || '1',
     note: '',
   });
+  const [extras, setExtras] = useState([]);
+  const [promoInput, setPromoInput] = useState('');
+  const [promo, setPromo] = useState('');
+  const [promoError, setPromoError] = useState('');
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -40,10 +47,9 @@ export default function RoomDetails() {
     setRoom(null);
     setError('');
     setSuccess(null);
-    Promise.all([api.room(id), api.roomBusy(id), api.reviews(id)])
-      .then(([r, b, rv]) => {
+    Promise.all([api.room(id), api.reviews(id)])
+      .then(([r, rv]) => {
         setRoom(r.room);
-        setBusy(b.busy);
         setReviews(rv.reviews);
         return api.rooms({ type: r.room.type });
       })
@@ -51,16 +57,38 @@ export default function RoomDetails() {
       .catch((e) => setError(e.message));
   }, [id]);
 
-  // Автоматичний розрахунок вартості та перевірка доступності при зміні дат.
+  useEffect(() => {
+    api.pricingMeta().then((d) => setExtrasMeta(d.extras)).catch(() => {});
+  }, []);
+
+  // Автоматичний розрахунок вартості та перевірка доступності при зміні дат, гостей, послуг чи промокоду.
   useEffect(() => {
     setQuote(null);
     setQuoteError('');
     if (!form.checkIn || !form.checkOut) return;
+    let cancelled = false;
     api
-      .quote(id, form.checkIn, form.checkOut)
-      .then(setQuote)
-      .catch((e) => setQuoteError(e.message));
-  }, [id, form.checkIn, form.checkOut]);
+      .quote(id, { checkIn: form.checkIn, checkOut: form.checkOut, guests: form.guests, promo, extras })
+      .then((q) => !cancelled && setQuote(q))
+      .catch((e) => {
+        if (cancelled) return;
+        if (promo) {
+          // Невалідний промокод не блокує бронювання: показуємо причину й рахуємо без нього.
+          setPromoError(e.message);
+          setPromo('');
+        } else setQuoteError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, form.checkIn, form.checkOut, form.guests, promo, extras]);
+
+  const toggleExtra = (key) => setExtras((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]));
+  const applyPromo = () => {
+    setPromoError('');
+    setPromo(promoInput.trim().toUpperCase());
+  };
+  const selectDates = ({ checkIn, checkOut }) => setForm((f) => ({ ...f, checkIn, checkOut }));
 
   const set = (k) => (e) => {
     const v = e.target.value;
@@ -80,9 +108,9 @@ export default function RoomDetails() {
     setSubmitting(true);
     setQuoteError('');
     try {
-      const { booking } = await api.createBooking({ roomId: id, ...form, guests: Number(form.guests) });
+      const { booking } = await api.createBooking({ roomId: id, ...form, guests: Number(form.guests), extras, promo: promo || undefined });
       setSuccess(booking);
-      setBusy((b) => [...b, { checkIn: booking.checkIn, checkOut: booking.checkOut }].sort((a, c) => a.checkIn.localeCompare(c.checkIn)));
+      setCalendarKey((k) => k + 1);
     } catch (err) {
       setQuoteError(err.message);
     } finally {
@@ -121,6 +149,7 @@ export default function RoomDetails() {
           <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
             <span className="badge text-bg-dark">{ROOM_TYPES[room.type]}</span>
             <span className="text-muted small">Поверх {room.floor} · № {room.number}</span>
+            <FavoriteButton roomId={room.id} className="ms-auto favorite-btn--inline" />
           </div>
           <h1 className="h3 mt-2">{room.title}</h1>
           <RatingStars value={room.rating} count={room.reviewsCount} />
@@ -140,18 +169,12 @@ export default function RoomDetails() {
             ))}
           </div>
 
-          <h2 className="h5 mt-4">Зайняті дати</h2>
-          {busy.length === 0 ? (
-            <p className="text-muted small">Номер вільний на всі найближчі дати.</p>
-          ) : (
-            <div className="busy-list">
-              {busy.map((b) => (
-                <span key={b.checkIn + b.checkOut} className="badge text-bg-light border">
-                  {formatDate(b.checkIn)} — {formatDate(b.checkOut)}
-                </span>
-              ))}
-            </div>
-          )}
+          <h2 className="h5 mt-4">Календар цін і зайнятості</h2>
+          <AvailabilityCalendar roomId={room.id} checkIn={form.checkIn} checkOut={form.checkOut} onSelect={selectDates} reloadKey={calendarKey} />
+          <p className="small text-muted mt-2 mb-0">
+            Ціна ночі залежить від сезону (новорічні свята +25%, літо +15%, листопад і березень −10%) та дня тижня
+            (ночі з п’ятниці й суботи +10%). Від 7 ночей — знижка 10%, від 14 ночей — 15%.
+          </p>
         </div>
 
         <aside className="booking-box card shadow-sm">
@@ -165,6 +188,7 @@ export default function RoomDetails() {
                 <i className="bi bi-check-circle-fill text-success display-5" />
                 <h5 className="mt-2">Бронювання створено!</h5>
                 <p className="small text-muted">
+                  Код бронювання: <strong className="text-body">{success.code}</strong><br />
                   {formatDate(success.checkIn)} — {formatDate(success.checkOut)}, {formatMoney(success.totalPrice)}.<br />
                   Статус: очікує підтвердження адміністратором.
                 </p>
@@ -190,6 +214,48 @@ export default function RoomDetails() {
                       ))}
                     </select>
                   </div>
+                  {Object.keys(extrasMeta).length > 0 && (
+                    <div className="col-12">
+                      <div className="form-label small mb-1">Додаткові послуги</div>
+                      {Object.entries(extrasMeta).map(([key, e]) => {
+                        const included = e.includedIf && room.amenities.includes(e.includedIf);
+                        const unit = e.per === 'guestNight' ? 'гість/ніч' : e.per === 'night' ? 'ніч' : 'раз';
+                        return (
+                          <div className="form-check" key={key}>
+                            <input className="form-check-input" type="checkbox" id={`x-${key}`} checked={included || extras.includes(key)} disabled={included} onChange={() => toggleExtra(key)} />
+                            <label className="form-check-label small d-flex justify-content-between gap-2" htmlFor={`x-${key}`}>
+                              <span>{e.label}</span>
+                              <span className="text-muted text-nowrap">{included ? 'входить' : `${e.price} грн/${unit}`}</span>
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="col-12">
+                    <label className="form-label small" htmlFor="b-promo">Промокод</label>
+                    <div className="input-group input-group-sm">
+                      <input
+                        id="b-promo"
+                        className="form-control text-uppercase"
+                        placeholder="Напр. WELCOME10"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            applyPromo();
+                          }
+                        }}
+                      />
+                      {promo ? (
+                        <button type="button" className="btn btn-outline-secondary" onClick={() => { setPromo(''); setPromoInput(''); }}>Прибрати</button>
+                      ) : (
+                        <button type="button" className="btn btn-outline-primary" onClick={applyPromo} disabled={!promoInput.trim()}>Застосувати</button>
+                      )}
+                    </div>
+                    {promoError && <div className="text-danger small mt-1">{promoError}</div>}
+                  </div>
                   <div className="col-12">
                     <label className="form-label small" htmlFor="b-note">Побажання (необов’язково)</label>
                     <textarea id="b-note" className="form-control" rows="2" value={form.note} onChange={set('note')} maxLength={500} />
@@ -200,16 +266,42 @@ export default function RoomDetails() {
                   <div className="quote mt-3">
                     {quote.available ? (
                       <>
-                        <div className="d-flex justify-content-between small">
-                          <span>{formatMoney(room.pricePerNight)} × {pluralNights(quote.nights)}</span>
-                          <span>{formatMoney(quote.base)}</span>
-                        </div>
+                        <details className="small">
+                          <summary className="d-flex justify-content-between">
+                            <span>Проживання, {pluralNights(quote.nights)}</span>
+                            <span>{formatMoney(quote.base)}</span>
+                          </summary>
+                          <ul className="quote__nights">
+                            {quote.nightly.map((n) => (
+                              <li key={n.date}>
+                                <span>
+                                  {formatDate(n.date)}
+                                  {n.season && <span className="badge text-bg-light border ms-1">{n.season}</span>}
+                                  {n.weekend && <span className="badge text-bg-light border ms-1">вихідні</span>}
+                                </span>
+                                <span>{formatMoney(n.price)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
                         {quote.discount > 0 && (
                           <div className="d-flex justify-content-between small text-success">
-                            <span>Знижка 10%</span>
+                            <span>Знижка за тривале проживання {Math.round(quote.longStayRate * 100)}%</span>
                             <span>−{formatMoney(quote.discount)}</span>
                           </div>
                         )}
+                        {quote.promo && (
+                          <div className="d-flex justify-content-between small text-success">
+                            <span>Промокод {quote.promo.code} (−{quote.promo.percent}%)</span>
+                            <span>−{formatMoney(quote.promoDiscount)}</span>
+                          </div>
+                        )}
+                        {quote.extras.map((x) => (
+                          <div key={x.key} className="d-flex justify-content-between small">
+                            <span>{x.label}{x.qty > 1 && !x.included ? ` × ${x.qty}` : ''}</span>
+                            <span>{x.included ? 'входить' : formatMoney(x.amount)}</span>
+                          </div>
+                        ))}
                         <div className="d-flex justify-content-between fw-bold border-top pt-2 mt-2">
                           <span>Разом</span>
                           <span>{formatMoney(quote.total)}</span>

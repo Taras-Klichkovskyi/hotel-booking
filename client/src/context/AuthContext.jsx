@@ -36,6 +36,14 @@ export function AuthProvider({ children }) {
       setUser(null);
     },
     setUser,
+    // Обране: список id номерів зберігається в профілі користувача на сервері.
+    isFavorite: (roomId) => Boolean(user?.favorites?.includes(roomId)),
+    toggleFavorite: async (roomId) => {
+      const has = user?.favorites?.includes(roomId);
+      const { favorites } = has ? await api.removeFavorite(roomId) : await api.addFavorite(roomId);
+      setUser((u) => ({ ...u, favorites }));
+      return !has;
+    },
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

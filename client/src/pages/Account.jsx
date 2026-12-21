@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../api/client.js';
 import StatusBadge from '../components/StatusBadge.jsx';
 import RoomImage from '../components/RoomImage.jsx';
+import RoomCard from '../components/RoomCard.jsx';
 import Loader from '../components/Loader.jsx';
 import Alert from '../components/Alert.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -51,12 +52,20 @@ export default function Account() {
   useTitle('Мій кабінет');
   const { user } = useAuth();
   const [bookings, setBookings] = useState(null);
+  const [favorites, setFavorites] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('upcoming');
 
   useEffect(() => {
     api.myBookings().then((d) => setBookings(d.bookings)).catch((e) => setError(e.message));
   }, []);
+
+  // Список обраних перезавантажується, коли користувач додає/прибирає номер сердечком.
+  const favKey = (user.favorites || []).join(',');
+  useEffect(() => {
+    if (tab !== 'favorites') return;
+    api.favorites().then((d) => setFavorites(d.rooms)).catch((e) => setError(e.message));
+  }, [tab, favKey]);
 
   const cancel = async (b) => {
     if (!window.confirm(`Скасувати бронювання номера № ${b.room?.number}?`)) return;
@@ -95,11 +104,30 @@ export default function Account() {
               <li className="nav-item">
                 <button className={`nav-link ${tab === 'history' ? 'active' : ''}`} onClick={() => setTab('history')}>Історія</button>
               </li>
+              <li className="nav-item">
+                <button className={`nav-link ${tab === 'favorites' ? 'active' : ''}`} onClick={() => setTab('favorites')}>
+                  <i className="bi bi-heart me-1" />Обране{user.favorites?.length ? ` (${user.favorites.length})` : ''}
+                </button>
+              </li>
             </ul>
             <Link to="/rooms" className="btn btn-warning btn-sm"><i className="bi bi-plus-lg me-1" />Нове бронювання</Link>
           </div>
           <Alert onClose={() => setError('')}>{error}</Alert>
-          {bookings === null ? (
+          {tab === 'favorites' ? (
+            favorites === null ? (
+              <Loader />
+            ) : favorites.length === 0 ? (
+              <EmptyState icon="bi-heart" title="Обране порожнє">
+                Натисніть <i className="bi bi-heart" /> на картці номера, щоб зберегти його. <Link to="/rooms">До каталогу</Link>
+              </EmptyState>
+            ) : (
+              <div className="room-grid room-grid--2">
+                {favorites.map((r) => (
+                  <RoomCard key={r.id} room={r} />
+                ))}
+              </div>
+            )
+          ) : bookings === null ? (
             <Loader />
           ) : shown.length === 0 ? (
             <EmptyState icon="bi-calendar-x" title={tab === 'upcoming' ? 'Немає активних бронювань' : 'Історія порожня'}>
@@ -119,6 +147,15 @@ export default function Account() {
                         <div className="small text-muted">
                           {formatDate(b.checkIn)} — {formatDate(b.checkOut)} · {pluralNights(b.nights)} · гостей: {b.guests}
                         </div>
+                        {b.code && <div className="small text-muted">Код: <span className="font-monospace">{b.code}</span></div>}
+                        {(b.extras?.length > 0 || b.promoCode) && (
+                          <div className="d-flex flex-wrap gap-1 mt-1">
+                            {b.extras?.map((x) => (
+                              <span key={x.key} className="badge text-bg-light border">{x.label}</span>
+                            ))}
+                            {b.promoCode && <span className="badge text-bg-success">{b.promoCode}</span>}
+                          </div>
+                        )}
                       </div>
                       <StatusBadge status={b.status} />
                     </div>

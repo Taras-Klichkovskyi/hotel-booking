@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { db } from '../services/db.js';
 import { signToken, publicUser, requireAuth } from '../middleware/auth.js';
 import { HttpError } from '../utils/httpError.js';
+import { ratingsMap, withRating } from '../services/ratings.js';
 import { requireFields, isEmail } from '../utils/validate.js';
 
 const router = Router();
@@ -59,6 +60,28 @@ router.put('/me', requireAuth, async (req, res) => {
   }
   const user = await db.update('users', req.user.id, patch);
   res.json({ user: publicUser(user) });
+});
+
+// ---- Обрані номери ----
+router.get('/me/favorites', requireAuth, async (req, res) => {
+  const ids = req.user.favorites || [];
+  const ratings = await ratingsMap();
+  const rooms = (await db.find('rooms', { id: { $in: ids } })).filter((r) => r.active !== false).map((r) => withRating(r, ratings));
+  res.json({ favorites: ids, rooms });
+});
+
+router.post('/me/favorites/:roomId', requireAuth, async (req, res) => {
+  const room = await db.findById('rooms', req.params.roomId);
+  if (!room) throw new HttpError(404, 'Номер не знайдено');
+  const favorites = [...new Set([...(req.user.favorites || []), room.id])].slice(-50);
+  await db.update('users', req.user.id, { favorites });
+  res.json({ favorites });
+});
+
+router.delete('/me/favorites/:roomId', requireAuth, async (req, res) => {
+  const favorites = (req.user.favorites || []).filter((id) => id !== req.params.roomId);
+  await db.update('users', req.user.id, { favorites });
+  res.json({ favorites });
 });
 
 export default router;
