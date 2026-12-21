@@ -7,10 +7,12 @@ import Alert from '../components/Alert.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { api } from '../api/client.js';
 import { ROOM_TYPES, formatDate, nightsBetween, pluralNights } from '../utils/format.js';
+import useTitle from '../hooks/useTitle.js';
 
 const KEYS = ['checkIn', 'checkOut', 'guests', 'type', 'minPrice', 'maxPrice', 'q', 'sort'];
 
 export default function Catalog() {
+  useTitle('Номери і ціни');
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => Object.fromEntries(KEYS.map((k) => [k, params.get(k) || ''])), [params]);
   const [rooms, setRooms] = useState(null);

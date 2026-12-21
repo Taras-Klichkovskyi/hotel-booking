@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Alert from '../components/Alert.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 export default function Register() {
+  useTitle('Реєстрація');
   const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

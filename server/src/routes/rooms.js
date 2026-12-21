@@ -50,6 +50,38 @@ router.get('/', async (req, res) => {
   res.json({ rooms: result, total: result.length });
 });
 
+// Останні відгуки гостей для головної сторінки.
+router.get('/reviews/latest', async (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 6, 20);
+  const [reviews, users, rooms] = await Promise.all([db.find('reviews', { rating: { $gte: 4 } }), db.all('users'), db.all('rooms')]);
+  res.json({
+    reviews: reviews
+      .filter((r) => r.text)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((r) => {
+        const room = rooms.find((x) => x.id === r.roomId);
+        return { ...r, userName: users.find((u) => u.id === r.userId)?.name || 'Гість', room: room && { id: room.id, title: room.title } };
+      }),
+  });
+});
+
+// Загальні показники готелю для сторінки «Про готель».
+router.get('/summary/public', async (_req, res) => {
+  const [rooms, reviews, bookings] = await Promise.all([
+    db.find('rooms', { active: { $ne: false } }),
+    db.all('reviews'),
+    db.find('bookings', { status: 'completed' }),
+  ]);
+  res.json({
+    rooms: rooms.length,
+    reviews: reviews.length,
+    rating: reviews.length ? Math.round((reviews.reduce((s, r) => s + r.rating, 0) / reviews.length) * 10) / 10 : null,
+    guests: bookings.reduce((s, b) => s + b.guests, 0),
+    minPrice: rooms.length ? Math.min(...rooms.map((r) => r.pricePerNight)) : 0,
+  });
+});
+
 router.get('/:id', async (req, res) => {
   const room = await db.findById('rooms', req.params.id);
   if (!room || room.active === false) throw new HttpError(404, 'Номер не знайдено');

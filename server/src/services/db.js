@@ -7,7 +7,7 @@ import { DATA_DIR, MONGODB_URI, MONGODB_DB } from '../config.js';
 import { createFileStore } from './stores/fileStore.js';
 import { createMongoStore } from './stores/mongoStore.js';
 
-export const COLLECTIONS = ['users', 'rooms', 'bookings', 'reviews'];
+export const COLLECTIONS = ['users', 'rooms', 'bookings', 'reviews', 'messages', 'meta'];
 
 let store = null;
 

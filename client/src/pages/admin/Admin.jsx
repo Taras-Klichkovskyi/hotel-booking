@@ -3,15 +3,19 @@ import AdminStats from './AdminStats.jsx';
 import AdminBookings from './AdminBookings.jsx';
 import AdminRooms from './AdminRooms.jsx';
 import AdminUsers from './AdminUsers.jsx';
+import AdminMessages from './AdminMessages.jsx';
+import useTitle from '../../hooks/useTitle.js';
 
 const TABS = [
   ['stats', 'Огляд', 'bi-speedometer2', AdminStats],
   ['bookings', 'Бронювання', 'bi-calendar-check', AdminBookings],
   ['rooms', 'Номери', 'bi-door-open', AdminRooms],
   ['users', 'Користувачі', 'bi-people', AdminUsers],
+  ['messages', 'Звернення', 'bi-envelope', AdminMessages],
 ];
 
 export default function Admin() {
+  useTitle('Адмінпанель');
   const [tab, setTab] = useState('stats');
   const Current = TABS.find((t) => t[0] === tab)[3];
   return (

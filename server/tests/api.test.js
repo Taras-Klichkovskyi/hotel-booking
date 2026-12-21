@@ -80,7 +80,7 @@ test('реєстрація, повторна реєстрація і вхід', 
 test('каталог з фільтрами за кількістю гостей і типом', async () => {
   const all = await api('GET', '/api/rooms');
   assert.equal(all.status, 200);
-  assert.equal(all.data.total, 12);
+  assert.equal(all.data.total, 16);
   const family = await api('GET', '/api/rooms?guests=4&type=family');
   assert.ok(family.data.rooms.every((r) => r.capacity >= 4 && r.type === 'family'));
 });
@@ -88,8 +88,8 @@ test('каталог з фільтрами за кількістю гостей 
 test('повний сценарій бронювання з перевіркою конфлікту дат', async () => {
   const token = await login('user@hotel.ua', 'user123');
   const room = (await api('GET', '/api/rooms?type=standard')).data.rooms.find((r) => r.number === '103');
-  const checkIn = addDays(t, 60);
-  const checkOut = addDays(t, 63);
+  const checkIn = addDays(t, 200);
+  const checkOut = addDays(t, 203);
 
   const quote = await api('GET', `/api/rooms/${room.id}/quote?checkIn=${checkIn}&checkOut=${checkOut}`);
   assert.equal(quote.data.available, true);
@@ -101,7 +101,7 @@ test('повний сценарій бронювання з перевіркою
 
   const conflict = await api('POST', '/api/bookings', {
     token,
-    body: { roomId: room.id, checkIn: addDays(t, 62), checkOut: addDays(t, 65), guests: 1 },
+    body: { roomId: room.id, checkIn: addDays(t, 202), checkOut: addDays(t, 205), guests: 1 },
   });
   assert.equal(conflict.status, 409);
 
@@ -116,7 +116,7 @@ test('повний сценарій бронювання з перевіркою
 
 test('бронювання без авторизації та з перевищенням місткості відхиляється', async () => {
   const room = (await api('GET', '/api/rooms')).data.rooms[0];
-  const body = { roomId: room.id, checkIn: addDays(t, 80), checkOut: addDays(t, 81), guests: 1 };
+  const body = { roomId: room.id, checkIn: addDays(t, 220), checkOut: addDays(t, 221), guests: 1 };
   assert.equal((await api('POST', '/api/bookings', { body })).status, 401);
   const token = await login('user@hotel.ua', 'user123');
   const tooMany = await api('POST', '/api/bookings', { token, body: { ...body, guests: room.capacity + 1 } });
@@ -129,7 +129,9 @@ test('адмінпанель доступна лише адміністрато�
   const adminToken = await login('admin@hotel.ua', 'admin123');
   const stats = await api('GET', '/api/admin/stats', { token: adminToken });
   assert.equal(stats.status, 200);
-  assert.ok(stats.data.rooms >= 12);
+  assert.ok(stats.data.rooms >= 16);
+  assert.equal(stats.data.monthly.length, 6);
+  assert.equal(stats.data.byType.length, 4);
 });
 
 test('адміністратор створює, редагує і видаляє номер', async () => {
@@ -161,7 +163,7 @@ test('NoSQL-ін’єкція в ідентифікаторі номера не 
   const token = await login('user@hotel.ua', 'user123');
   const res = await api('POST', '/api/bookings', {
     token,
-    body: { roomId: { $ne: null }, checkIn: addDays(t, 90), checkOut: addDays(t, 91), guests: 1 },
+    body: { roomId: { $ne: null }, checkIn: addDays(t, 230), checkOut: addDays(t, 231), guests: 1 },
   });
   assert.equal(res.status, 404);
 });
@@ -169,15 +171,40 @@ test('NoSQL-ін’єкція в ідентифікаторі номера не 
 test('паралельні бронювання тих самих дат: успішне лише одне', async () => {
   const token = await login('andriy@hotel.ua', 'user123');
   const room = (await api('GET', '/api/rooms')).data.rooms.find((r) => r.number === '104');
-  const body = { roomId: room.id, checkIn: addDays(t, 100), checkOut: addDays(t, 102), guests: 1 };
+  const body = { roomId: room.id, checkIn: addDays(t, 240), checkOut: addDays(t, 242), guests: 1 };
   const results = await Promise.all([1, 2, 3].map(() => api('POST', '/api/bookings', { token, body })));
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409, 409]);
 });
 
 test('відгук можна залишити лише після проживання', async () => {
-  const token = await login('user@hotel.ua', 'user123');
+  const reg = await api('POST', '/api/auth/register', { body: { name: 'Новий', email: 'new-guest@example.com', password: 'secret1' } });
+  const token = reg.data.token;
   const rooms = (await api('GET', '/api/rooms')).data.rooms;
   const notStayed = rooms.find((r) => r.number === '501');
   const res = await api('POST', `/api/rooms/${notStayed.id}/reviews`, { token, body: { rating: 5, text: 'x' } });
   assert.equal(res.status, 403);
+});
+
+test('форма контактів: валідація, збереження і перегляд адміністратором', async () => {
+  const bad = await api('POST', '/api/messages', { body: { name: 'A', email: 'not-email', text: 'Привіт, питання' } });
+  assert.equal(bad.status, 400);
+  const ok = await api('POST', '/api/messages', { body: { name: 'Тест', email: 'q@example.com', text: 'Чи є парковка?' } });
+  assert.equal(ok.status, 201);
+  const token = await login('admin@hotel.ua', 'admin123');
+  const list = await api('GET', '/api/admin/messages', { token });
+  const msg = list.data.messages.find((m) => m.email === 'q@example.com');
+  assert.equal(msg.status, 'new');
+  const upd = await api('PATCH', `/api/admin/messages/${msg.id}`, { token, body: { status: 'answered' } });
+  assert.equal(upd.data.message.status, 'answered');
+  const userToken = await login('user@hotel.ua', 'user123');
+  assert.equal((await api('GET', '/api/admin/messages', { token: userToken })).status, 403);
+});
+
+test('публічні відгуки і зведення готелю', async () => {
+  const latest = await api('GET', '/api/rooms/reviews/latest?limit=3');
+  assert.ok(latest.data.reviews.length <= 3);
+  assert.ok(latest.data.reviews.every((r) => r.rating >= 4 && r.userName));
+  const summary = await api('GET', '/api/rooms/summary/public');
+  assert.equal(summary.data.rooms, 16);
+  assert.ok(summary.data.rating >= 3);
 });

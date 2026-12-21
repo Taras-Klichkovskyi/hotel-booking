@@ -63,3 +63,10 @@ export const api = {
     updateUser: (id, data) => request('PATCH', `/admin/users/${id}`, data),
   },
 };
+
+api.latestReviews = (limit = 6) => request('GET', `/rooms/reviews/latest?limit=${limit}`);
+api.hotelSummary = () => request('GET', '/rooms/summary/public');
+api.sendMessage = (data) => request('POST', '/messages', data);
+api.admin.messages = () => request('GET', '/admin/messages');
+api.admin.setMessageStatus = (id, status) => request('PATCH', `/admin/messages/${id}`, { status });
+api.admin.deleteMessage = (id) => request('DELETE', `/admin/messages/${id}`);

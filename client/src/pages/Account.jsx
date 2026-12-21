@@ -8,6 +8,7 @@ import Loader from '../components/Loader.jsx';
 import Alert from '../components/Alert.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import { formatDate, formatMoney, pluralNights, todayStr } from '../utils/format.js';
+import useTitle from '../hooks/useTitle.js';
 
 function Profile() {
   const { user, setUser } = useAuth();
@@ -47,6 +48,7 @@ function Profile() {
 }
 
 export default function Account() {
+  useTitle('Мій кабінет');
   const { user } = useAuth();
   const [bookings, setBookings] = useState(null);
   const [error, setError] = useState('');

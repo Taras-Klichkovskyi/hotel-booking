@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
-import RoomImage from '../components/RoomImage.jsx';
+import RoomGallery from '../components/RoomGallery.jsx';
+import ReviewCard from '../components/ReviewCard.jsx';
+import useTitle from '../hooks/useTitle.js';
 import RoomCard from '../components/RoomCard.jsx';
 import RatingStars from '../components/RatingStars.jsx';
 import Loader from '../components/Loader.jsx';
@@ -32,6 +34,7 @@ export default function RoomDetails() {
   const [success, setSuccess] = useState(null);
   const [review, setReview] = useState({ rating: 5, text: '' });
   const [reviewMsg, setReviewMsg] = useState(null);
+  useTitle(room ? `${room.title} (№ ${room.number})` : 'Номер');
 
   useEffect(() => {
     setRoom(null);
@@ -114,7 +117,7 @@ export default function RoomDetails() {
 
       <div className="details-layout">
         <div>
-          <RoomImage room={room} className="room-image--large" />
+          <RoomGallery room={room} />
           <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
             <span className="badge text-bg-dark">{ROOM_TYPES[room.type]}</span>
             <span className="text-muted small">Поверх {room.floor} · № {room.number}</span>
@@ -248,14 +251,7 @@ export default function RoomDetails() {
         ) : (
           <div className="reviews">
             {reviews.map((r) => (
-              <div key={r.id} className="review card card-body">
-                <div className="d-flex justify-content-between">
-                  <strong>{r.userName}</strong>
-                  <span className="small text-muted">{formatDate(r.createdAt)}</span>
-                </div>
-                <RatingStars value={r.rating} />
-                {r.text && <p className="mb-0 mt-1">{r.text}</p>}
-              </div>
+              <ReviewCard key={r.id} review={r} />
             ))}
           </div>
         )}

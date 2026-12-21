@@ -20,6 +20,8 @@ export default function Header() {
           <ul className="navbar-nav me-auto">
             <li className="nav-item"><NavLink to="/" end className={link}>Головна</NavLink></li>
             <li className="nav-item"><NavLink to="/rooms" className={link}>Номери</NavLink></li>
+            <li className="nav-item"><NavLink to="/about" className={link}>Про готель</NavLink></li>
+            <li className="nav-item"><NavLink to="/contacts" className={link}>Контакти</NavLink></li>
             {isAdmin && <li className="nav-item"><NavLink to="/admin" className={link}>Адмінпанель</NavLink></li>}
           </ul>
           <div className="header-actions">

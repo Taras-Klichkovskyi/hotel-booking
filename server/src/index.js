@@ -1,7 +1,7 @@
 import { createApp } from './app.js';
 import { PORT } from './config.js';
 import { db } from './services/db.js';
-import { seed } from './seed.js';
+import { seed, needsSeed, ensureAdminPassword } from './seed.js';
 
 try {
   await db.connect();
@@ -11,10 +11,11 @@ try {
 }
 console.log(`Сховище даних: ${db.description}`);
 
-if (await db.isEmpty()) {
-  console.log('База порожня — заповнюю демонстраційними даними...');
+if (await needsSeed()) {
+  console.log('База порожня або демо-дані застаріли — заповнюю демонстраційними даними...');
   await seed();
 }
+await ensureAdminPassword();
 
 const server = createApp().listen(PORT, () => {
   console.log(`Сервер запущено: http://localhost:${PORT}`);

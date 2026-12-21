@@ -8,9 +8,9 @@
 
 | Роль | Функції |
 |---|---|
-| Гість | перегляд каталогу, фільтри (тип, ціна, місткість, текстовий пошук, сортування), пошук вільних номерів за датами, сторінка номера із зайнятими датами, відгуками та схожими номерами, реєстрація |
+| Гість | сторінки «Про готель» (послуги, галерея) і «Контакти» (форма звернень, карта, FAQ), перегляд каталогу, фільтри (тип, ціна, місткість, текстовий пошук, сортування), пошук вільних номерів за датами, сторінка номера із зайнятими датами, відгуками та схожими номерами, реєстрація |
 | Клієнт | бронювання з автоматичним розрахунком вартості (знижка 10% від 7 ночей), перевірка конфлікту дат, особистий кабінет (активні бронювання та історія, скасування, редагування профілю, зміна пароля), відгуки після проживання |
-| Адміністратор | статистика (дохід, завантаженість, заїзди), керування бронюваннями (підтвердити / завершити / скасувати), CRUD номерів з попереднім переглядом картки, керування користувачами (роль, блокування) |
+| Адміністратор | статистика (дохід, завантаженість, заїзди, графіки доходу за місяцями і бронювань за категоріями), звернення з форми контактів, керування бронюваннями (підтвердити / завершити / скасувати), CRUD номерів з попереднім переглядом картки, керування користувачами (роль, блокування) |
 
 ## Технології
 
@@ -20,9 +20,11 @@
 - **Хостинг:** Render (безкоштовний план), конфігурація в `render.yaml`.
 - **Тести:** вбудований у Node.js `node:test`: модульні тести та інтеграційні тести REST API, які проганяються і на JSON-файлах, і на MongoDB.
 
+Сторінки: Головна, Номери (каталог), Сторінка номера, Про готель, Контакти, Вхід, Реєстрація, Мій кабінет, Адмінпанель (6 вкладок: Огляд, Бронювання, Номери, Користувачі, Звернення), 404.
+
 Перевикористовувана компонента **`RoomCard`** використовується в 4 місцях: Головна (найкращі номери), Каталог,
 Сторінка номера («Схожі номери»), Адмінпанель (попередній перегляд у формі номера).
-Також перевикористовуються `SearchForm` (Головна, Каталог), `StatusBadge` (Кабінет, Адмінпанель), `RoomImage`, `RatingStars`, `Alert`, `Loader`, `EmptyState`.
+Також перевикористовуються `SearchForm` (Головна, Каталог), `ReviewCard` (Головна, Сторінка номера), `StatusBadge` (Кабінет, Адмінпанель), `RoomImage` (картки, галерея, кабінет), `RoomGallery`, `RatingStars`, `Alert`, `Loader`, `EmptyState`.
 
 ## Встановлення та запуск
 
@@ -34,7 +36,9 @@ npm run build      # збирає React-клієнт у client/dist
 npm start          # запускає сервер: http://localhost:3001
 ```
 
-Під час першого запуску база автоматично заповнюється демонстраційними даними.
+Під час першого запуску база автоматично заповнюється демонстраційними даними: 16 номерів з фото,
+8 користувачів, близько 400 бронювань за пів року і 90+ відгуків (генеруються детерміновано, без перетинів дат).
+Якщо версія демо-даних (`SEED_VERSION` у `server/src/seed.js`) збільшена, розгорнутий сервер одноразово перезаповнить базу.
 Скинути дані до початкового стану: `npm run seed`.
 
 Режим розробки (сервер з автоперезапуском + Vite з гарячим оновленням на http://localhost:5173):
@@ -63,15 +67,21 @@ npm run dev
 
 ### Демо-облікові записи
 
+На публічному сайті пароль адміністратора задається змінною `ADMIN_PASSWORD` у налаштуваннях хостингу
+(при запуску сервер оновлює пароль облікового запису `admin@hotel.ua`); на сторінці входу підказка показує лише клієнтський доступ.
+Локально без `ADMIN_PASSWORD` діє демо-пароль `admin123`.
+
 | Роль | Email | Пароль |
 |---|---|---|
 | Адміністратор | admin@hotel.ua | admin123 |
 | Клієнт | user@hotel.ua | user123 |
-| Клієнт | andriy@hotel.ua | user123 |
+| Клієнти | andriy@, maria@, ivan@, natalia@, dmytro@, sofia@hotel.ua | user123 |
 
 ### Змінні середовища (необов’язково)
 
-Див. `server/.env.example`: `PORT` (3001), `JWT_SECRET`, `MONGODB_URI`, `MONGODB_DB`, `DATA_DIR`.
+Див. `server/.env.example`: `PORT` (3001), `JWT_SECRET`, `MONGODB_URI`, `MONGODB_DB`, `DATA_DIR`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+
+Фото номерів і готелю: Unsplash (https://unsplash.com, ліцензія Unsplash License, вільне використання), збережені в `client/public/images`.
 
 ## Структура проєкту
 
@@ -124,15 +134,21 @@ hotel-booking/
 | GET / PATCH | /api/admin/bookings[/:id] | адмін | список, зміна статусу |
 | GET / POST / PUT / DELETE | /api/admin/rooms[/:id] | адмін | CRUD номерів |
 | GET / PATCH | /api/admin/users[/:id] | адмін | користувачі, роль, блокування |
+| GET / PATCH / DELETE | /api/admin/messages[/:id] | адмін | звернення з форми контактів |
+| POST | /api/messages | усі | надіслати звернення |
+| GET | /api/rooms/reviews/latest | усі | останні відгуки (головна) |
+| GET | /api/rooms/summary/public | усі | показники готелю (сторінка «Про готель») |
 
 ## Модель даних
 
 - **User** `{ id, name, email, phone, passwordHash, role: user|admin, blocked, createdAt, updatedAt }`
-- **Room** `{ id, number, title, type: standard|deluxe|family|suite, description, pricePerNight, capacity, beds, area, floor, amenities[], image, active, createdAt, updatedAt }`
+- **Room** `{ id, number, title, type: standard|deluxe|family|suite, description, pricePerNight, capacity, beds, area, floor, amenities[], image, gallery[], active, createdAt, updatedAt }`
 - **Booking** `{ id, userId → User, roomId → Room, checkIn, checkOut, guests, nights, pricePerNight, discount, totalPrice, note, status: pending|confirmed|cancelled|completed, createdAt, updatedAt }`
 - **Review** `{ id, userId → User, roomId → Room, rating 1..5, text, createdAt }`
+- **Message** `{ id, name, email, phone, text, status: new|answered, createdAt }`
+- **Meta** `{ id: 'seed', version }` — версія демо-даних
 
-Колекції MongoDB: `users`, `rooms`, `bookings`, `reviews`. Індекси: унікальні `users.email`, `rooms.number`,
+Колекції MongoDB: `users`, `rooms`, `bookings`, `reviews`, `messages`, `meta`. Індекси: унікальні `users.email`, `rooms.number`,
 `reviews (roomId, userId)`; складений `bookings (roomId, status, checkIn, checkOut)` для пошуку перетинів дат.
 
 ## Основні алгоритми

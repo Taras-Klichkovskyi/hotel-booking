@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Alert from '../components/Alert.jsx';
+import useTitle from '../hooks/useTitle.js';
 
 export default function Login() {
+  useTitle('Вхід');
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,8 +46,7 @@ export default function Login() {
             Немає облікового запису? <Link to="/register" state={location.state}>Зареєструватися</Link>
           </p>
           <div className="demo-hint small text-muted mt-3">
-            Демо-доступ: <code>user@hotel.ua</code> / <code>user123</code> (клієнт),{' '}
-            <code>admin@hotel.ua</code> / <code>admin123</code> (адміністратор)
+            Демо-доступ клієнта: <code>user@hotel.ua</code> / <code>user123</code>
           </div>
         </div>
       </form>

@@ -10,16 +10,22 @@ import Register from './pages/Register.jsx';
 import Account from './pages/Account.jsx';
 import Admin from './pages/admin/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
+import About from './pages/About.jsx';
+import Contacts from './pages/Contacts.jsx';
+import ScrollToTop from './components/ScrollToTop.jsx';
 
 export default function App() {
   return (
     <div className="app-shell">
+      <ScrollToTop />
       <Header />
       <main className="app-main">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/rooms" element={<Catalog />} />
           <Route path="/rooms/:id" element={<RoomDetails />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contacts" element={<Contacts />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route

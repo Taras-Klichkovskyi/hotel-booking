@@ -13,3 +13,6 @@ export const MAX_NIGHTS = 30;
 // Хмарна БД: рядок підключення MongoDB Atlas (mongodb+srv://...). Якщо не задано — JSON-файли.
 export const MONGODB_URI = process.env.MONGODB_URI || '';
 export const MONGODB_DB = process.env.MONGODB_DB || '';
+// Обліковий запис адміністратора. Пароль на публічному сайті задається змінною ADMIN_PASSWORD.
+export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@hotel.ua').toLowerCase();
+export const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';

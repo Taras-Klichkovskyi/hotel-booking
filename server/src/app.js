@@ -7,6 +7,7 @@ import authRoutes from './routes/auth.js';
 import roomRoutes from './routes/rooms.js';
 import bookingRoutes from './routes/bookings.js';
 import adminRoutes from './routes/admin.js';
+import messageRoutes from './routes/messages.js';
 import { notFoundApi, errorHandler } from './middleware/errors.js';
 import { CLIENT_DIST } from './config.js';
 import { db } from './services/db.js';
@@ -23,6 +24,7 @@ export function createApp({ logging = true } = {}) {
   app.use('/api/rooms', roomRoutes);
   app.use('/api/bookings', bookingRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/messages', messageRoutes);
   app.use('/api', notFoundApi);
 
   // У продакшн-режимі сервер віддає зібраний React-клієнт (SPA).

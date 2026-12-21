@@ -2,10 +2,10 @@ import { useState } from 'react';
 import RoomCard from '../../components/RoomCard.jsx';
 import { ROOM_TYPES } from '../../utils/format.js';
 
-const EMPTY = { number: '', title: '', type: 'standard', pricePerNight: '', capacity: 2, beds: '', area: '', floor: 1, image: '', amenities: '', description: '', active: true };
+const EMPTY = { number: '', title: '', type: 'standard', pricePerNight: '', capacity: 2, beds: '', area: '', floor: 1, image: '', gallery: '', amenities: '', description: '', active: true };
 
 export default function RoomForm({ room, onSave, onCancel }) {
-  const [form, setForm] = useState(room ? { ...EMPTY, ...room, amenities: (room.amenities || []).join(', ') } : EMPTY);
+  const [form, setForm] = useState(room ? { ...EMPTY, ...room, amenities: (room.amenities || []).join(', '), gallery: (room.gallery || []).join('\n') } : EMPTY);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -21,6 +21,7 @@ export default function RoomForm({ room, onSave, onCancel }) {
         capacity: Number(form.capacity),
         area: Number(form.area) || 0,
         floor: Number(form.floor) || 0,
+        gallery: form.gallery.split('\n').map((x) => x.trim()).filter(Boolean),
       });
     } catch (err) {
       setError(err.message);
@@ -81,8 +82,12 @@ export default function RoomForm({ room, onSave, onCancel }) {
             <input className="form-control form-control-sm" value={form.amenities} onChange={set('amenities')} />
           </div>
           <div className="col-12">
-            <label className="form-label small">Посилання на фото (необов’язково)</label>
-            <input type="url" className="form-control form-control-sm" value={form.image} onChange={set('image')} />
+            <label className="form-label small">Головне фото (посилання або шлях /images/...)</label>
+            <input className="form-control form-control-sm" value={form.image} onChange={set('image')} />
+          </div>
+          <div className="col-12">
+            <label className="form-label small">Галерея (кожне фото з нового рядка)</label>
+            <textarea className="form-control form-control-sm" rows="2" value={form.gallery} onChange={set('gallery')} />
           </div>
           <div className="col-12">
             <label className="form-label small">Опис</label>

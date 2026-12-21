@@ -1,108 +1,263 @@
-// Заповнення бази демонстраційними даними: `npm run seed` (перезаписує дані!).
+// Заповнення бази демонстраційними даними.
+//   npm run seed           — примусово перезаписати всі дані;
+//   під час запуску сервера — автоматично, якщо база порожня або версія демо-даних застаріла.
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { db } from './services/db.js';
 import { todayStr, addDays } from './utils/dates.js';
+import { ADMIN_EMAIL, ADMIN_PASSWORD } from './config.js';
+import { calcPrice } from './services/booking.js';
+
+// Збільшуйте при зміні демо-даних: розгорнутий сайт перезаповнить базу один раз.
+export const SEED_VERSION = 2;
 
 const id = () => crypto.randomUUID();
 
+// Детермінований генератор псевдовипадкових чисел (mulberry32), щоб демо-дані були однаковими.
+function rng(seed) {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const img = (name) => `/images/rooms/${name}.jpg`;
+
+// [номер, назва, тип, ціна, місткість, ліжка, площа, поверх, зручності, опис, фото[]]
 const ROOMS = [
-  ['101', 'Стандарт з видом на місто', 'standard', 1200, 2, '1 двоспальне ліжко', 18, 1, ['Wi-Fi', 'Кондиціонер', 'Телевізор', 'Душ']],
-  ['102', 'Стандарт Twin', 'standard', 1250, 2, '2 односпальні ліжка', 19, 1, ['Wi-Fi', 'Кондиціонер', 'Телевізор', 'Душ']],
-  ['103', 'Економ для одного', 'standard', 850, 1, '1 односпальне ліжко', 12, 1, ['Wi-Fi', 'Душ']],
-  ['201', 'Покращений номер', 'deluxe', 1900, 2, '1 king-size ліжко', 26, 2, ['Wi-Fi', 'Кондиціонер', 'Міні-бар', 'Сейф', 'Ванна', 'Сніданок']],
-  ['202', 'Делюкс з балконом', 'deluxe', 2200, 3, '1 king-size + диван', 30, 2, ['Wi-Fi', 'Кондиціонер', 'Балкон', 'Міні-бар', 'Кавоварка', 'Сніданок']],
-  ['203', 'Делюкс Twin', 'deluxe', 2000, 2, '2 односпальні ліжка', 27, 2, ['Wi-Fi', 'Кондиціонер', 'Міні-бар', 'Сейф', 'Сніданок']],
-  ['301', 'Сімейний номер', 'family', 2600, 4, '1 двоспальне + 2 односпальні', 38, 3, ['Wi-Fi', 'Кондиціонер', 'Дитяче ліжечко', 'Холодильник', 'Сніданок']],
-  ['302', 'Сімейний з двома кімнатами', 'family', 3100, 5, '2 спальні', 45, 3, ['Wi-Fi', 'Кондиціонер', 'Кухня', 'Пральна машина', 'Сніданок']],
-  ['401', 'Напівлюкс', 'suite', 3500, 2, '1 king-size ліжко', 42, 4, ['Wi-Fi', 'Кондиціонер', 'Вітальня', 'Джакузі', 'Міні-бар', 'Сніданок']],
-  ['402', 'Люкс «Панорама»', 'suite', 4800, 3, '1 king-size + диван', 55, 4, ['Wi-Fi', 'Кондиціонер', 'Панорамні вікна', 'Джакузі', 'Кавоварка', 'Трансфер', 'Сніданок']],
-  ['501', 'Президентський люкс', 'suite', 7500, 4, '2 спальні king-size', 90, 5, ['Wi-Fi', 'Кондиціонер', 'Тераса', 'Сауна', 'Кухня', 'Трансфер', 'Сніданок']],
-  ['104', 'Стандарт для людей з інвалідністю', 'standard', 1200, 2, '1 двоспальне ліжко', 22, 1, ['Wi-Fi', 'Кондиціонер', 'Безбар’єрний доступ', 'Душ']],
+  ['101', 'Стандарт з видом на місто', 'standard', 1200, 2, '1 двоспальне ліжко', 18, 1,
+    ['Wi-Fi', 'Кондиціонер', 'Smart TV', 'Душ', 'Фен', 'Чайник'],
+    'Світлий номер з великим вікном на історичну частину міста. Зручне двоспальне ліжко, робочий стіл і все необхідне для короткої поїздки.',
+    ['standard-1', 'standard-2']],
+  ['102', 'Стандарт Twin', 'standard', 1250, 2, '2 односпальні ліжка', 19, 1,
+    ['Wi-Fi', 'Кондиціонер', 'Smart TV', 'Душ', 'Фен', 'Чайник'],
+    'Номер з двома окремими ліжками — ідеальний для колег у відрядженні або друзів, які подорожують разом.',
+    ['twin-1', 'standard-1']],
+  ['103', 'Економ для одного', 'standard', 850, 1, '1 односпальне ліжко', 12, 1,
+    ['Wi-Fi', 'Душ', 'Чайник'],
+    'Компактний і затишний номер для одного гостя за найнижчою ціною в готелі. Тиша, чистота і зручне ліжко.',
+    ['single-1', 'cozy-1']],
+  ['104', 'Стандарт з безбар’єрним доступом', 'standard', 1200, 2, '1 двоспальне ліжко', 24, 1,
+    ['Wi-Fi', 'Кондиціонер', 'Безбар’єрний доступ', 'Душ без піддону', 'Поручні', 'Smart TV'],
+    'Просторий номер на першому поверсі, облаштований для гостей з інвалідністю: широкі двері, душ без порогу, поручні та кнопка виклику персоналу.',
+    ['standard-3', 'standard-2']],
+  ['105', 'Стандарт з видом у двір', 'standard', 1100, 2, '1 двоспальне ліжко', 17, 1,
+    ['Wi-Fi', 'Кондиціонер', 'Smart TV', 'Душ', 'Тихий номер'],
+    'Тихий номер з вікнами в зелений внутрішній дворик — для тих, хто цінує спокійний сон.',
+    ['standard-2', 'standard-3']],
+  ['201', 'Покращений номер', 'deluxe', 1900, 2, '1 king-size ліжко', 26, 2,
+    ['Wi-Fi', 'Кондиціонер', 'Міні-бар', 'Сейф', 'Ванна', 'Сніданок', 'Халати і капці'],
+    'Номер підвищеного комфорту з ліжком king-size, ортопедичним матрацом і ванною. Сніданок «шведський стіл» включено.',
+    ['deluxe-1', 'deluxe-2']],
+  ['202', 'Делюкс з балконом', 'deluxe', 2200, 3, '1 king-size + диван', 30, 2,
+    ['Wi-Fi', 'Кондиціонер', 'Балкон', 'Міні-бар', 'Кавомашина', 'Сніданок', 'Халати і капці'],
+    'Просторий номер з власним балконом і видом на ратушу. Розкладний диван дозволяє розмістити третього гостя.',
+    ['deluxe-6', 'deluxe-1']],
+  ['203', 'Делюкс Twin', 'deluxe', 2000, 2, '2 односпальні ліжка', 27, 2,
+    ['Wi-Fi', 'Кондиціонер', 'Міні-бар', 'Сейф', 'Сніданок', 'Робоча зона'],
+    'Делюкс з двома окремими ліжками і зручною робочою зоною — гарний вибір для ділової поїздки вдвох.',
+    ['deluxe-5', 'twin-1']],
+  ['204', 'Делюкс «Романтик»', 'deluxe', 2400, 2, '1 king-size ліжко', 28, 2,
+    ['Wi-Fi', 'Кондиціонер', 'Ванна на ніжках', 'Шампанське при заїзді', 'Сніданок у номер', 'Пізній виїзд'],
+    'Номер для особливих подій: ванна на ніжках, свічки, пляшка ігристого при заїзді і сніданок у номер.',
+    ['deluxe-4', 'deluxe-3']],
+  ['301', 'Сімейний номер', 'family', 2600, 4, '1 двоспальне + 2 односпальні', 38, 3,
+    ['Wi-Fi', 'Кондиціонер', 'Дитяче ліжечко', 'Холодильник', 'Сніданок', 'Дитячий набір'],
+    'Номер для родини з дітьми: окрема зона для сну дітей, багато місця для речей, дитяче ліжечко на запит.',
+    ['family-1', 'cozy-1']],
+  ['302', 'Сімейні апартаменти', 'family', 3100, 5, '2 спальні', 45, 3,
+    ['Wi-Fi', 'Кондиціонер', 'Кухня', 'Пральна машина', 'Сніданок', 'Дитяче ліжечко'],
+    'Апартаменти з двома спальнями, кухнею і пральною машиною — зручно для тривалого проживання великою родиною.',
+    ['family-3', 'family-1']],
+  ['303', 'Сімейний з балконом', 'family', 2800, 4, '1 двоспальне + двоярусне ліжко', 40, 3,
+    ['Wi-Fi', 'Кондиціонер', 'Балкон', 'Двоярусне ліжко', 'Ігрова зона', 'Сніданок'],
+    'Улюблений номер дітей: двоярусне ліжко, ігровий куточок і балкон з видом на парк.',
+    ['cozy-1', 'family-1']],
+  ['401', 'Напівлюкс', 'suite', 3500, 2, '1 king-size ліжко', 42, 4,
+    ['Wi-Fi', 'Кондиціонер', 'Вітальня', 'Джакузі', 'Міні-бар', 'Сніданок', 'Кавомашина'],
+    'Напівлюкс з окремою вітальнею, джакузі та преміальною косметикою. Вечірній сервіс щодня.',
+    ['suite-1', 'deluxe-3']],
+  ['402', 'Люкс «Панорама»', 'suite', 4800, 3, '1 king-size + диван', 55, 4,
+    ['Wi-Fi', 'Кондиціонер', 'Панорамні вікна', 'Джакузі', 'Кавомашина', 'Трансфер', 'Сніданок'],
+    'Кутовий люкс з панорамними вікнами на старе місто. Трансфер з аеропорту або вокзалу включено.',
+    ['suite-2', 'suite-3']],
+  ['403', 'Бізнес-люкс', 'suite', 4200, 2, '1 king-size ліжко', 48, 4,
+    ['Wi-Fi 1 Гбіт/с', 'Кабінет', 'Принтер', 'Кавомашина', 'Сніданок', 'Конференц-зала 2 год'],
+    'Люкс для ділових гостей: окремий кабінет, швидкісний інтернет і дві години в конференц-залі безкоштовно.',
+    ['suite-4', 'suite-3']],
+  ['501', 'Президентський люкс', 'suite', 7500, 4, '2 спальні king-size', 90, 5,
+    ['Wi-Fi', 'Кондиціонер', 'Тераса', 'Сауна', 'Кухня', 'Трансфер', 'Сніданок', 'Батлер'],
+    'Найкращий номер готелю: дві спальні, тераса з видом на місто, власна сауна і персональний батлер.',
+    ['suite-3', 'suite-2', 'suite-1']],
 ];
 
-const DESCRIPTIONS = {
-  standard: 'Затишний номер для короткої ділової поїздки або вихідних у місті. Все необхідне для комфортного відпочинку.',
-  deluxe: 'Просторий номер підвищеного комфорту з якісними меблями, ортопедичними матрацами та сніданком у ціні.',
-  family: 'Номер для родин з дітьми: окрема зона для сну дітей, багато місця для речей і зручності для тривалого проживання.',
-  suite: 'Розкішний номер з окремою вітальнею, преміальною косметикою, вечірнім сервісом та особливою увагою персоналу.',
+const CLIENTS = [
+  ['Олена Коваленко', 'user@hotel.ua', '+380 67 123 45 67'],
+  ['Андрій Мельник', 'andriy@hotel.ua', '+380 50 765 43 21'],
+  ['Марія Шевченко', 'maria@hotel.ua', '+380 63 222 33 44'],
+  ['Іван Бойко', 'ivan@hotel.ua', '+380 97 555 66 77'],
+  ['Наталія Ткаченко', 'natalia@hotel.ua', '+380 68 111 22 33'],
+  ['Дмитро Кравчук', 'dmytro@hotel.ua', '+380 93 444 55 66'],
+  ['Софія Лисенко', 'sofia@hotel.ua', '+380 66 777 88 99'],
+];
+
+const REVIEW_TEXTS = {
+  5: [
+    'Все чудово! Чисто, тихо, персонал дуже привітний. Обов’язково повернемось.',
+    'Найкращий готель, у якому ми зупинялись у Львові. Сніданки — окремий вид мистецтва.',
+    'Номер точно як на фото, ліжко дуже зручне. Дякуємо за ранній заїзд!',
+    'Ідеальне розташування — до площі Ринок п’ять хвилин пішки.',
+    'Дуже приємний персонал на рецепції, допомогли з квитками в оперу.',
+    'Їздили з дітьми — дітям сподобалось, нам теж. Тепло і затишно.',
+    'Бронювання через сайт зайняло хвилину, все підтвердили швидко.',
+    'Чудовий вид з вікна і дуже тихо вночі, виспалися ідеально.',
+    'Сауна після прогулянки містом — те, що треба. Рекомендую!',
+    'Відпочивали на вихідних удвох. Романтично, стильно, смачна кава.',
+  ],
+  4: [
+    'Гарний номер і сервіс, але Wi-Fi увечері трохи повільний.',
+    'Все сподобалось, тільки парковку варто бронювати заздалегідь.',
+    'Затишно і чисто. Сніданок міг би бути різноманітнішим.',
+    'Номер гарний, але кондиціонер трохи шумний.',
+    'Хороше співвідношення ціни і якості, повернемось влітку.',
+    'Усе добре, тільки ліфт іноді доводилось чекати.',
+  ],
+  3: ['Непогано за свою ціну, але чутно сусідів за стіною.', 'Нормально на одну ніч, але душ слабенький.'],
 };
 
-export async function seed() {
+const MESSAGES = [
+  ['Ольга', 'olga@example.com', 'Чи можна заселитися з собакою середнього розміру?'],
+  ['Петро', 'petro@example.com', 'Цікавить конференц-зала на 20 осіб 15 січня. Яка вартість?'],
+  ['Юлія', 'yulia@example.com', 'Чи є трансфер з вокзалу пізно ввечері (після 23:00)?'],
+];
+
+export async function seed({ log = true } = {}) {
   const now = new Date().toISOString();
-  const stamp = (o) => ({ id: id(), createdAt: now, updatedAt: now, ...o });
+  const stamp = (o, createdAt = now) => ({ id: id(), createdAt, updatedAt: createdAt, ...o });
+  const random = rng(2026);
+  const pick = (arr) => arr[Math.floor(random() * arr.length)];
+  const t = todayStr();
 
   const admin = stamp({
     name: 'Адміністратор',
-    email: 'admin@hotel.ua',
+    email: ADMIN_EMAIL,
     phone: '+380 32 000 00 00',
     role: 'admin',
     blocked: false,
-    passwordHash: await bcrypt.hash('admin123', 10),
+    passwordHash: await bcrypt.hash(ADMIN_PASSWORD || 'admin123', 10),
   });
-  const user = stamp({
-    name: 'Олена Коваленко',
-    email: 'user@hotel.ua',
-    phone: '+380 67 123 45 67',
-    role: 'user',
-    blocked: false,
-    passwordHash: await bcrypt.hash('user123', 10),
-  });
-  const user2 = stamp({
-    name: 'Андрій Мельник',
-    email: 'andriy@hotel.ua',
-    phone: '+380 50 765 43 21',
-    role: 'user',
-    blocked: false,
-    passwordHash: await bcrypt.hash('user123', 10),
-  });
-
-  const rooms = ROOMS.map(([number, title, type, pricePerNight, capacity, beds, area, floor, amenities]) =>
-    stamp({ number, title, type, pricePerNight, capacity, beds, area, floor, amenities, description: DESCRIPTIONS[type], image: '', active: true }),
+  const clientHash = await bcrypt.hash('user123', 10);
+  const clients = CLIENTS.map(([name, email, phone], i) =>
+    stamp({ name, email, phone, role: 'user', blocked: false, passwordHash: clientHash }, `${addDays(t, -150 + i * 12)}T10:00:00.000Z`),
   );
-  const byNo = (n) => rooms.find((r) => r.number === n);
 
-  const t = todayStr();
-  const mk = (u, room, inOff, nights, status, guests = 2) => {
-    const total = room.pricePerNight * nights;
-    const discount = nights >= 7 ? Math.round(total * 0.1) : 0;
-    return stamp({
-      userId: u.id,
-      roomId: room.id,
-      checkIn: addDays(t, inOff),
-      checkOut: addDays(t, inOff + nights),
-      guests: Math.min(guests, room.capacity),
-      nights,
-      pricePerNight: room.pricePerNight,
-      discount,
-      totalPrice: total - discount,
-      note: '',
-      status,
-    });
-  };
+  const rooms = ROOMS.map(([number, title, type, pricePerNight, capacity, beds, area, floor, amenities, description, photos]) =>
+    stamp({
+      number, title, type, pricePerNight, capacity, beds, area, floor, amenities, description,
+      image: img(photos[0]),
+      gallery: photos.map(img),
+      active: true,
+    }),
+  );
 
-  const bookings = [
-    mk(user, byNo('201'), -20, 3, 'completed'),
-    mk(user, byNo('402'), 5, 2, 'confirmed'),
-    mk(user, byNo('101'), 14, 7, 'pending'),
-    mk(user2, byNo('301'), -1, 4, 'confirmed', 4),
-    mk(user2, byNo('202'), -40, 2, 'completed'),
-    mk(user2, byNo('401'), 10, 3, 'cancelled'),
-    mk(user2, byNo('102'), 2, 2, 'pending'),
-  ];
+  // Бронювання: для кожного номера послідовно генеруємо проживання від -180 до +60 днів без перетинів.
+  const bookings = [];
+  for (const room of rooms) {
+    let day = -180 + Math.floor(random() * 6);
+    while (day < 60) {
+      const nights = 1 + Math.floor(random() * (random() < 0.15 ? 8 : 4));
+      if (random() < 0.62) {
+        const checkIn = addDays(t, day);
+        const checkOut = addDays(t, day + nights);
+        const user = pick(clients);
+        let status;
+        if (checkOut <= t) status = random() < 0.9 ? 'completed' : 'cancelled';
+        else if (checkIn <= t) status = 'confirmed';
+        else status = random() < 0.55 ? 'confirmed' : random() < 0.8 ? 'pending' : 'cancelled';
+        const price = calcPrice(room.pricePerNight, nights);
+        bookings.push(stamp({
+          userId: user.id,
+          roomId: room.id,
+          checkIn,
+          checkOut,
+          guests: 1 + Math.floor(random() * room.capacity),
+          nights,
+          pricePerNight: room.pricePerNight,
+          discount: price.discount,
+          totalPrice: price.total,
+          note: random() < 0.15 ? pick(['Пізній заїзд після 22:00', 'Потрібне дитяче ліжечко', 'Номер на вищому поверсі, якщо можливо', 'Святкуємо річницю']) : '',
+          status,
+        }, `${addDays(checkIn, -(3 + Math.floor(random() * 25)))}T09:00:00.000Z`));
+      }
+      day += nights + Math.floor(random() * 4);
+    }
+  }
 
-  const reviews = [
-    stamp({ roomId: byNo('201').id, userId: user.id, rating: 5, text: 'Чудовий номер і смачні сніданки. Обов’язково повернусь!' }),
-    stamp({ roomId: byNo('202').id, userId: user2.id, rating: 4, text: 'Гарний балкон з видом, але трохи чутно вулицю.' }),
-  ];
+  // Відгуки: приблизно на половину завершених проживань, не більше одного від гостя на номер.
+  const reviews = [];
+  const reviewed = new Set();
+  for (const b of bookings.filter((x) => x.status === 'completed')) {
+    const key = `${b.userId}:${b.roomId}`;
+    if (reviewed.has(key) || random() < 0.45) continue;
+    reviewed.add(key);
+    const r = random();
+    const rating = r < 0.6 ? 5 : r < 0.92 ? 4 : 3;
+    reviews.push(stamp({ roomId: b.roomId, userId: b.userId, rating, text: pick(REVIEW_TEXTS[rating]) }, `${b.checkOut}T12:00:00.000Z`));
+  }
 
-  await db.replaceAll('users', [admin, user, user2]);
+  // Гарантовані дані для демонстрації сценаріїв клієнтом user@hotel.ua.
+  const olena = clients[0];
+  const demoRoom = rooms.find((r) => r.number === '103');
+  const demoIn = addDays(t, 75);
+  const demoPrice = calcPrice(demoRoom.pricePerNight, 3);
+  bookings.push(stamp({
+    userId: olena.id, roomId: demoRoom.id, checkIn: demoIn, checkOut: addDays(demoIn, 3), guests: 1, nights: 3,
+    pricePerNight: demoRoom.pricePerNight, discount: demoPrice.discount, totalPrice: demoPrice.total, note: '', status: 'pending',
+  }));
+
+  const messages = MESSAGES.map(([name, email, text], i) =>
+    stamp({ name, email, phone: '', text, status: i === 0 ? 'answered' : 'new' }, `${addDays(t, -i - 1)}T08:30:00.000Z`),
+  );
+
+  await db.replaceAll('users', [admin, ...clients]);
   await db.replaceAll('rooms', rooms);
   await db.replaceAll('bookings', bookings);
   await db.replaceAll('reviews', reviews);
-  console.log(`Готово: ${rooms.length} номерів, 3 користувачі, ${bookings.length} бронювань.`);
-  console.log('Вхід адміністратора: admin@hotel.ua / admin123; клієнта: user@hotel.ua / user123');
+  await db.replaceAll('messages', messages);
+  await db.replaceAll('meta', [{ id: 'seed', version: SEED_VERSION, seededAt: now, createdAt: now, updatedAt: now }]);
+  if (log) {
+    console.log(`Демо-дані v${SEED_VERSION}: ${rooms.length} номерів, ${clients.length + 1} користувачів, ${bookings.length} бронювань, ${reviews.length} відгуків.`);
+    console.log(`Вхід клієнта: user@hotel.ua / user123; адміністратора: ${ADMIN_EMAIL}${ADMIN_PASSWORD ? ' (пароль з ADMIN_PASSWORD)' : ' / admin123'}`);
+  }
+}
+
+// Чи потрібно (пере)заповнити базу: порожня або застаріла версія демо-даних.
+export async function needsSeed() {
+  if (await db.isEmpty()) return true;
+  const meta = await db.findById('meta', 'seed');
+  return !meta || meta.version < SEED_VERSION;
+}
+
+// Пароль адміністратора з налаштувань хостингу (ADMIN_PASSWORD) має пріоритет над демо-паролем.
+export async function ensureAdminPassword() {
+  if (!ADMIN_PASSWORD) return;
+  const admin = await db.findOne('users', { email: ADMIN_EMAIL });
+  if (!admin) {
+    await db.insert('users', {
+      name: 'Адміністратор', email: ADMIN_EMAIL, phone: '', role: 'admin', blocked: false,
+      passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 10),
+    });
+    return;
+  }
+  if (!(await bcrypt.compare(ADMIN_PASSWORD, admin.passwordHash))) {
+    await db.update('users', admin.id, { passwordHash: await bcrypt.hash(ADMIN_PASSWORD, 10), role: 'admin', blocked: false });
+    console.log('Пароль адміністратора оновлено з ADMIN_PASSWORD');
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
