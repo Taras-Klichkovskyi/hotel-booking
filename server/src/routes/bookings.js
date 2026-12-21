@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db } from '../services/db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isRoomAvailable, withRoomLock } from '../services/availability.js';
-import { validateStay, findPromo, bookingCode } from '../services/booking.js';
+import { validateStay, findPromo, bookingCode, canCancel, CANCEL_DEADLINE_HOUR } from '../services/booking.js';
 import { quoteStay } from '../services/pricing.js';
 import { todayStr } from '../utils/dates.js';
 import { HttpError } from '../utils/httpError.js';
@@ -13,7 +13,11 @@ router.use(requireAuth);
 
 async function withRoom(b) {
   const room = await db.findById('rooms', b.roomId);
-  return { ...b, room: room && { id: room.id, number: room.number, title: room.title, type: room.type, image: room.image } };
+  return {
+    ...b,
+    canCancel: canCancel(b),
+    room: room && { id: room.id, number: room.number, title: room.title, type: room.type, image: room.image },
+  };
 }
 
 router.get('/my', async (req, res) => {
@@ -65,6 +69,9 @@ router.patch('/:id/cancel', async (req, res) => {
   if (!booking || booking.userId !== req.user.id) throw new HttpError(404, 'Бронювання не знайдено');
   if (!['pending', 'confirmed'].includes(booking.status)) {
     throw new HttpError(400, 'Це бронювання вже не можна скасувати');
+  }
+  if (!canCancel(booking)) {
+    throw new HttpError(400, `Скасувати бронювання можна до ${CANCEL_DEADLINE_HOUR}:00 дня заїзду`);
   }
   const updated = await db.update('bookings', booking.id, { status: 'cancelled' });
   res.json({ booking: await withRoom(updated) });

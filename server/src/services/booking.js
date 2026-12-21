@@ -37,3 +37,23 @@ export function bookingCode(date = new Date()) {
   const rnd = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0');
   return `KZ-${d}-${rnd}`;
 }
+
+// Правило скасування: клієнт може скасувати бронювання (pending або confirmed)
+// до 12:00 за часом готелю (Київ) у день заїзду. Заїзд о 14:00, тож номер ще встигають підготувати для інших гостей.
+export const HOTEL_TZ = 'Europe/Kyiv';
+export const CANCEL_DEADLINE_HOUR = 12;
+
+export function hotelNow(now = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: HOTEL_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+}
+
+export function canCancel(booking, now = new Date()) {
+  if (!['pending', 'confirmed'].includes(booking.status)) return false;
+  const { date, hour } = hotelNow(now);
+  return booking.checkIn > date || (booking.checkIn === date && hour < CANCEL_DEADLINE_HOUR);
+}

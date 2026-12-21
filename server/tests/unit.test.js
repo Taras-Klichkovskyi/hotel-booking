@@ -111,3 +111,19 @@ test('демо-дані не містять перетинів бронюван�
   await db.close();
   await fs.rm(tmp, { recursive: true, force: true });
 });
+
+test('скасування можливе до 12:00 (Київ) дня заїзду', async () => {
+  const { canCancel, hotelNow } = await import('../src/services/booking.js');
+  // 21.12.2026 09:30 UTC = 11:30 за Києвом (UTC+2), 10:30 UTC = 12:30
+  assert.deepEqual(hotelNow(new Date('2026-12-21T09:30:00Z')), { date: '2026-12-21', hour: 11 });
+  assert.deepEqual(hotelNow(new Date('2026-12-21T22:30:00Z')), { date: '2026-12-22', hour: 0 });
+  const b = { status: 'confirmed', checkIn: '2026-12-21' };
+  assert.equal(canCancel(b, new Date('2026-12-21T09:30:00Z')), true);
+  assert.equal(canCancel(b, new Date('2026-12-21T10:30:00Z')), false);
+  assert.equal(canCancel(b, new Date('2026-12-20T20:00:00Z')), true);
+  assert.equal(canCancel({ ...b, checkIn: '2026-12-20' }, new Date('2026-12-21T05:00:00Z')), false);
+  assert.equal(canCancel({ ...b, status: 'completed', checkIn: '2027-01-10' }, new Date('2026-12-21T05:00:00Z')), false);
+  // влітку Київ UTC+3: 08:59 UTC = 11:59
+  assert.equal(canCancel({ ...b, checkIn: '2027-07-01' }, new Date('2027-07-01T08:59:00Z')), true);
+  assert.equal(canCancel({ ...b, checkIn: '2027-07-01' }, new Date('2027-07-01T09:01:00Z')), false);
+});

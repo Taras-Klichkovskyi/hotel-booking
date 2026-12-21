@@ -161,8 +161,10 @@ export default function Account() {
                     </div>
                     <div className="d-flex justify-content-between align-items-center mt-2">
                       <strong>{formatMoney(b.totalPrice)}</strong>
-                      {isUpcoming(b) && b.checkIn > today && (
+                      {b.canCancel ? (
                         <button className="btn btn-outline-danger btn-sm" onClick={() => cancel(b)}>Скасувати</button>
+                      ) : (
+                        isUpcoming(b) && b.checkIn >= today && <span className="small text-muted">Скасування можливе до 12:00 дня заїзду</span>
                       )}
                     </div>
                   </div>
