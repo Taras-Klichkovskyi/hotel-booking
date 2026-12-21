@@ -51,6 +51,7 @@ export const api = {
   roomCalendar: (id, from, days = 62) => request('GET', `/rooms/${id}/calendar${qs({ from, days })}`),
   filterMeta: () => request('GET', '/rooms/meta/filters'),
   pricingMeta: () => request('GET', '/rooms/meta/pricing'),
+  checkPromo: (code, nights) => request('GET', `/rooms/meta/promo${qs({ code, nights })}`),
   reviews: (id) => request('GET', `/rooms/${id}/reviews`),
   addReview: (id, data) => request('POST', `/rooms/${id}/reviews`, data),
   // бронювання

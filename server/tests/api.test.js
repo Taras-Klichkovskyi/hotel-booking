@@ -285,3 +285,21 @@ test('календар цін і зайнятості номера', async () =>
   assert.equal(cal.data.days.length, 30);
   assert.ok(cal.data.days.every((d) => d.price > 0 && typeof d.busy === 'boolean'));
 });
+
+test('перевірка промокоду без вибору дат', async () => {
+  const ok = await api('GET', '/api/rooms/meta/promo?code=welcome10');
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.promo.code, 'WELCOME10');
+  assert.equal(ok.data.promo.percent, 10);
+  const missing = await api('GET', '/api/rooms/meta/promo?code=NOSUCHCODE');
+  assert.equal(missing.status, 400);
+  assert.match(missing.data.error, /не знайдено/);
+  const cyrillic = await api('GET', `/api/rooms/meta/promo?code=${encodeURIComponent('АФВІАВФІА')}`);
+  assert.equal(cyrillic.status, 400);
+  assert.match(cyrillic.data.error, /латинських/);
+  const expired = await api('GET', '/api/rooms/meta/promo?code=BLACKFRIDAY');
+  assert.equal(expired.status, 400);
+  const short = await api('GET', '/api/rooms/meta/promo?code=WINTER15&nights=2');
+  assert.equal(short.status, 400);
+  assert.match(short.data.error, /від 3 ночей/);
+});

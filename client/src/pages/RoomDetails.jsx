@@ -11,7 +11,7 @@ import Loader from '../components/Loader.jsx';
 import Alert from '../components/Alert.jsx';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { ROOM_TYPES, formatMoney, formatDate, todayStr, addDays, pluralNights } from '../utils/format.js';
+import { ROOM_TYPES, formatMoney, formatDate, todayStr, addDays, pluralNights, nightsBetween } from '../utils/format.js';
 
 export default function RoomDetails() {
   const { id } = useParams();
@@ -35,6 +35,8 @@ export default function RoomDetails() {
   const [promoInput, setPromoInput] = useState('');
   const [promo, setPromo] = useState('');
   const [promoError, setPromoError] = useState('');
+  const [promoInfo, setPromoInfo] = useState(null);
+  const [promoChecking, setPromoChecking] = useState(false);
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -73,8 +75,9 @@ export default function RoomDetails() {
       .catch((e) => {
         if (cancelled) return;
         if (promo) {
-          // Невалідний промокод не блокує бронювання: показуємо причину й рахуємо без нього.
+          // Промокод не підходить для цих дат (напр. замало ночей): показуємо причину й рахуємо без нього.
           setPromoError(e.message);
+          setPromoInfo(null);
           setPromo('');
         } else setQuoteError(e.message);
       });
@@ -84,9 +87,35 @@ export default function RoomDetails() {
   }, [id, form.checkIn, form.checkOut, form.guests, promo, extras]);
 
   const toggleExtra = (key) => setExtras((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]));
-  const applyPromo = () => {
+  // Промокод перевіряється на сервері одразу, навіть якщо дати ще не обрано.
+  const applyPromo = async () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return;
     setPromoError('');
-    setPromo(promoInput.trim().toUpperCase());
+    setPromoInfo(null);
+    if (!/^[A-Z0-9_-]{3,20}$/.test(code)) {
+      setPromoError('Промокод складається з латинських літер і цифр (3–20 символів)');
+      return;
+    }
+    setPromoChecking(true);
+    try {
+      const nights = form.checkIn && form.checkOut ? nightsBetween(form.checkIn, form.checkOut) : undefined;
+      const { promo: p } = await api.checkPromo(code, nights);
+      setPromoInfo(p);
+      setPromo(p.code);
+      setPromoInput(p.code);
+    } catch (e) {
+      setPromoError(e.message);
+      setPromo('');
+    } finally {
+      setPromoChecking(false);
+    }
+  };
+  const removePromo = () => {
+    setPromo('');
+    setPromoInput('');
+    setPromoInfo(null);
+    setPromoError('');
   };
   const selectDates = ({ checkIn, checkOut }) => setForm((f) => ({ ...f, checkIn, checkOut }));
 
@@ -240,7 +269,12 @@ export default function RoomDetails() {
                         className="form-control text-uppercase"
                         placeholder="Напр. WELCOME10"
                         value={promoInput}
-                        onChange={(e) => setPromoInput(e.target.value)}
+                        onChange={(e) => {
+                          setPromoInput(e.target.value);
+                          setPromoError('');
+                        }}
+                        readOnly={Boolean(promo)}
+                        aria-invalid={Boolean(promoError)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
@@ -249,12 +283,21 @@ export default function RoomDetails() {
                         }}
                       />
                       {promo ? (
-                        <button type="button" className="btn btn-outline-secondary" onClick={() => { setPromo(''); setPromoInput(''); }}>Прибрати</button>
+                        <button type="button" className="btn btn-outline-secondary" onClick={removePromo}>Прибрати</button>
                       ) : (
-                        <button type="button" className="btn btn-outline-primary" onClick={applyPromo} disabled={!promoInput.trim()}>Застосувати</button>
+                        <button type="button" className="btn btn-outline-primary" onClick={applyPromo} disabled={!promoInput.trim() || promoChecking}>
+                          {promoChecking ? 'Перевірка...' : 'Застосувати'}
+                        </button>
                       )}
                     </div>
-                    {promoError && <div className="text-danger small mt-1">{promoError}</div>}
+                    {promoError && <div className="text-danger small mt-1"><i className="bi bi-x-circle me-1" />{promoError}</div>}
+                    {promo && promoInfo && (
+                      <div className="text-success small mt-1">
+                        <i className="bi bi-check-circle me-1" />Промокод {promoInfo.code} застосовано: −{promoInfo.percent}% від вартості проживання
+                        {promoInfo.minNights ? ` (від ${promoInfo.minNights} ночей)` : ''}
+                        {!form.checkOut && '. Оберіть дати, щоб побачити суму.'}
+                      </div>
+                    )}
                   </div>
                   <div className="col-12">
                     <label className="form-label small" htmlFor="b-note">Побажання (необов’язково)</label>

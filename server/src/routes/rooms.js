@@ -147,6 +147,17 @@ router.get('/:id/calendar', async (req, res) => {
 });
 
 // Правила ціноутворення і додаткові послуги (для форми бронювання).
+// Перевірка промокоду ще до вибору дат (nights необов’язковий: без нього умова «мінімум ночей» не перевіряється).
+router.get('/meta/promo', async (req, res) => {
+  const code = String(req.query.code || '').trim();
+  if (!code) throw new HttpError(400, 'Введіть промокод');
+  if (!/^[A-Za-z0-9_-]{3,20}$/.test(code)) throw new HttpError(400, 'Промокод складається з латинських літер і цифр');
+  const nights = req.query.nights ? toPositiveInt(req.query.nights, 'nights', { max: 365 }) : null;
+  const promo = await findPromo(db, code, { nights: nights ?? Infinity, today: todayStr() });
+  const { code: c, percent, description, minNights, validTo } = promo;
+  res.json({ promo: { code: c, percent, description, minNights, validTo } });
+});
+
 router.get('/meta/pricing', (_req, res) => {
   res.json({ extras: EXTRAS, seasons: SEASONS, weekendRate: WEEKEND_RATE, longStay: LONG_STAY });
 });
