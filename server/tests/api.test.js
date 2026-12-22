@@ -303,3 +303,15 @@ test('перевірка промокоду без вибору дат', async (
   assert.equal(short.status, 400);
   assert.match(short.data.error, /від 3 ночей/);
 });
+
+test('нове бронювання першим у списку адміністратора; дати створення не в майбутньому', async () => {
+  const token = await login('natalia@hotel.ua', 'user123');
+  const admin = await login('admin@hotel.ua', 'admin123');
+  const room = (await api('GET', '/api/rooms')).data.rooms.find((r) => r.number === '104');
+  const created = await api('POST', '/api/bookings', { token, body: { roomId: room.id, checkIn: addDays(t, 300), checkOut: addDays(t, 302), guests: 1 } });
+  assert.equal(created.status, 201);
+  const list = (await api('GET', '/api/admin/bookings', { token: admin })).data.bookings;
+  assert.equal(list[0].id, created.data.booking.id);
+  const now = new Date().toISOString();
+  assert.ok(list.every((b) => b.createdAt <= now), 'жодне бронювання не створене в майбутньому');
+});

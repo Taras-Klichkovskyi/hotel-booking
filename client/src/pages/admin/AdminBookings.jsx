@@ -44,6 +44,7 @@ export default function AdminBookings() {
   const [page, setPage] = useState(1);
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Пошук із затримкою 300 мс, щоб не надсилати запит на кожну літеру.
   useEffect(() => {
@@ -55,7 +56,7 @@ export default function AdminBookings() {
     setList(null);
     setPage(1);
     api.admin.bookings(status, q).then((d) => setList(d.bookings)).catch((e) => setError(e.message));
-  }, [status, q]);
+  }, [status, q, reloadKey]);
 
   const pages = Math.max(1, Math.ceil((list?.length || 0) / PAGE_SIZE));
   const shown = (list || []).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -89,6 +90,9 @@ export default function AdminBookings() {
               <option key={k} value={k}>{v.label}</option>
             ))}
           </select>
+          <button className="btn btn-outline-secondary btn-sm" onClick={() => setReloadKey((k) => k + 1)} title="Оновити список">
+            <i className="bi bi-arrow-clockwise" />
+          </button>
           <button className="btn btn-outline-secondary btn-sm" onClick={() => exportCsv(list || [])} disabled={!list?.length} title="Завантажити CSV">
             <i className="bi bi-download me-1" />CSV
           </button>

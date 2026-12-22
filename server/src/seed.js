@@ -232,7 +232,9 @@ export async function seed({ log = true } = {}) {
         else status = random() < 0.55 ? 'confirmed' : random() < 0.8 ? 'pending' : 'cancelled';
         const guests = 1 + Math.floor(random() * room.capacity);
         const extras = ['breakfast', 'parking', 'transfer', 'lateCheckout'].filter((_, i) => random() < [0.45, 0.25, 0.15, 0.1][i]);
-        const createdDay = addDays(checkIn, -(3 + Math.floor(random() * 25)));
+        // Дата створення — за 3–27 днів до заїзду, але не пізніше вчорашнього дня (не в майбутньому).
+        let createdDay = addDays(checkIn, -(3 + Math.floor(random() * 25)));
+        if (createdDay >= t) createdDay = addDays(t, -(1 + Math.floor(random() * 30)));
         const created = new Date(`${createdDay}T09:00:00.000Z`);
         // Промокод: «Чорна п’ятниця» — лише для бронювань, створених у тиждень акції; інші — випадково.
         const inBlackFriday = createdDay >= promoWindow[0] && createdDay <= promoWindow[1];
@@ -324,6 +326,20 @@ export async function needsSeed() {
 }
 
 // Пароль адміністратора з налаштувань хостингу (ADMIN_PASSWORD) має пріоритет над демо-паролем.
+// Виправлення даних, згенерованих старішою версією seed: дата створення бронювання не може бути в майбутньому,
+// інакше нові бронювання опиняються внизу списку в адмінпанелі (список сортується за датою створення).
+export async function fixFutureCreatedAt({ log = true } = {}) {
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const wrong = await db.find('bookings', { createdAt: { $gt: nowIso } });
+  for (const [i, b] of wrong.entries()) {
+    const createdAt = new Date(now - ((1 + (i % 30)) * 24 + (i % 9)) * 3600 * 1000).toISOString();
+    await db.update('bookings', b.id, { createdAt, updatedAt: createdAt });
+  }
+  if (log && wrong.length) console.log(`Виправлено дату створення в ${wrong.length} бронюваннях.`);
+  return wrong.length;
+}
+
 export async function ensureAdminPassword() {
   if (!ADMIN_PASSWORD) return;
   const admin = await db.findOne('users', { email: ADMIN_EMAIL });

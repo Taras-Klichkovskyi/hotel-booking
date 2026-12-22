@@ -1,7 +1,7 @@
 import { createApp } from './app.js';
 import { PORT } from './config.js';
 import { db } from './services/db.js';
-import { seed, needsSeed, ensureAdminPassword } from './seed.js';
+import { seed, needsSeed, ensureAdminPassword, fixFutureCreatedAt } from './seed.js';
 
 try {
   await db.connect();
@@ -15,6 +15,7 @@ if (await needsSeed()) {
   console.log('База порожня або демо-дані застаріли — заповнюю демонстраційними даними...');
   await seed();
 }
+await fixFutureCreatedAt();
 await ensureAdminPassword();
 
 const server = createApp().listen(PORT, () => {
