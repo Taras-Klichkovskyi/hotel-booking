@@ -3,15 +3,19 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import Alert from '../../components/Alert.jsx';
-import { ROOM_TYPES, formatMoney, todayStr, addDays, pluralNights } from '../../utils/format.js';
+import PromoInput from '../../components/PromoInput.jsx';
+import { ROOM_TYPES, formatMoney, todayStr, addDays, pluralNights, nightsBetween } from '../../utils/format.js';
 
-const EMPTY = { roomId: '', checkIn: '', checkOut: '', guests: 1, name: '', phone: '', email: '', promo: '', note: '' };
+const EMPTY = { roomId: '', checkIn: '', checkOut: '', guests: 1, name: '', phone: '', email: '', note: '' };
 
 export default function PhoneBookingForm({ onCreated, onClose }) {
   const [rooms, setRooms] = useState([]);
   const [extrasMeta, setExtrasMeta] = useState({});
   const [form, setForm] = useState(EMPTY);
   const [extras, setExtras] = useState([]);
+  const [promo, setPromo] = useState('');
+  const [promoError, setPromoError] = useState('');
+  const [formKey, setFormKey] = useState(0);
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState('');
   const [error, setError] = useState('');
@@ -31,13 +35,20 @@ export default function PhoneBookingForm({ onCreated, onClose }) {
     if (!form.roomId || !form.checkIn || !form.checkOut) return;
     let cancelled = false;
     api
-      .quote(form.roomId, { checkIn: form.checkIn, checkOut: form.checkOut, guests: form.guests, promo: form.promo.trim(), extras })
+      .quote(form.roomId, { checkIn: form.checkIn, checkOut: form.checkOut, guests: form.guests, promo, extras })
       .then((q) => !cancelled && setQuote(q))
-      .catch((e) => !cancelled && setQuoteError(e.message));
+      .catch((e) => {
+        if (cancelled) return;
+        if (promo) {
+          // Промокод не підходить для цих дат (напр. замало ночей): показуємо причину й рахуємо без нього.
+          setPromoError(e.message);
+          setPromo('');
+        } else setQuoteError(e.message);
+      });
     return () => {
       cancelled = true;
     };
-  }, [form.roomId, form.checkIn, form.checkOut, form.guests, form.promo, extras]);
+  }, [form.roomId, form.checkIn, form.checkOut, form.guests, promo, extras]);
 
   const set = (k) => (e) => {
     const v = e.target.value;
@@ -61,13 +72,15 @@ export default function PhoneBookingForm({ onCreated, onClose }) {
         checkOut: form.checkOut,
         guests: Number(form.guests),
         extras,
-        promo: form.promo.trim() || undefined,
+        promo: promo || undefined,
         note: form.note,
         guest: { name: form.name, phone: form.phone, email: form.email },
       });
       onCreated(booking);
       setForm(EMPTY);
       setExtras([]);
+      setPromo('');
+      setFormKey((k) => k + 1);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -138,8 +151,16 @@ export default function PhoneBookingForm({ onCreated, onClose }) {
           </div>
         </div>
         <div className="col-6 col-md-4">
-          <label className="form-label small" htmlFor="pb-promo">Промокод</label>
-          <input id="pb-promo" className="form-control form-control-sm text-uppercase" value={form.promo} onChange={set('promo')} />
+          <PromoInput
+            key={formKey}
+            id="pb-promo"
+            promo={promo}
+            setPromo={setPromo}
+            error={promoError}
+            setError={setPromoError}
+            nights={form.checkIn && form.checkOut ? nightsBetween(form.checkIn, form.checkOut) : null}
+            hasDates={Boolean(form.checkIn && form.checkOut)}
+          />
         </div>
         <div className="col-6 col-md-8">
           <label className="form-label small" htmlFor="pb-note">Примітка</label>
