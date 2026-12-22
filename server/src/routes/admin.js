@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { db } from '../services/db.js';
 import { requireAuth, requireRole, publicUser } from '../middleware/auth.js';
 import { HttpError } from '../utils/httpError.js';
-import { requireFields, toPositiveInt, toPositiveNumber } from '../utils/validate.js';
+import { requireFields, toPositiveInt, toPositiveNumber, isEmail } from '../utils/validate.js';
 import { todayStr, isValidDate } from '../utils/dates.js';
+import { createBooking } from '../services/createBooking.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -75,11 +76,32 @@ router.get('/bookings', async (req, res) => {
       return {
         ...b,
         room: room && { id: room.id, number: room.number, title: room.title },
-        user: user && { id: user.id, name: user.name, email: user.email, phone: user.phone },
+        user: user ? { id: user.id, name: user.name, email: user.email, phone: user.phone } : b.guest && { id: null, ...b.guest },
       };
     })
-    .filter((b) => !q || [b.code, b.user?.name, b.user?.email, b.room?.number, b.room?.title].join(' ').toLowerCase().includes(q));
+    .filter((b) => !q || [b.code, b.user?.name, b.user?.email, b.user?.phone, b.room?.number, b.room?.title].join(' ').toLowerCase().includes(q));
   res.json({ bookings: list });
+});
+
+// Бронювання за телефонним дзвінком: адміністратор оформлює його для гостя, статус одразу «Підтверджено».
+// Якщо email гостя збігається з зареєстрованим клієнтом, бронювання з’явиться і в його кабінеті.
+router.post('/bookings', async (req, res) => {
+  const g = req.body.guest || {};
+  const name = String(g.name || '').trim().slice(0, 100);
+  const phone = String(g.phone || '').trim().slice(0, 30);
+  const email = String(g.email || '').trim().toLowerCase();
+  if (name.length < 2) throw new HttpError(400, 'Вкажіть ім’я гостя');
+  if (!/^[+\d][\d\s()-]{6,}$/.test(phone)) throw new HttpError(400, 'Вкажіть коректний телефон гостя');
+  if (email && !isEmail(email)) throw new HttpError(400, 'Некоректний email гостя');
+  const user = email ? await db.findOne('users', { email }) : null;
+  const booking = await createBooking(req.body, {
+    userId: user && user.role !== 'admin' ? user.id : null,
+    guest: { name, phone, email: email || null },
+    status: 'confirmed',
+    source: 'phone',
+    createdBy: req.user.id,
+  });
+  res.status(201).json({ booking });
 });
 
 router.patch('/bookings/:id', async (req, res) => {

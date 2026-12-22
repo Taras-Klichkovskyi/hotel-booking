@@ -12,7 +12,7 @@
 |---|---|
 | Гість | сторінки «Про готель» (послуги, галерея) і «Контакти» (форма звернень, карта, FAQ), перегляд каталогу з фільтрами (кілька типів, ціна, площа, поверх, рейтинг, зручності, текстовий пошук), сортуванням і пагінацією (параметри зберігаються в URL), пошук вільних номерів за датами, сторінка номера з календарем цін і зайнятості на 2 місяці, відгуками та схожими номерами, реєстрація |
 | Клієнт | бронювання з детальним розрахунком вартості (сезонні ціни й вихідні, знижка за тривале проживання, промокод, додаткові послуги), вибір дат кліком у календарі, перевірка конфлікту дат, код бронювання, обрані номери, особистий кабінет (активні бронювання, історія, обране, скасування, профіль, зміна пароля), відгуки після проживання |
-| Адміністратор | статистика (дохід, завантаженість, заїзди, графіки доходу за місяцями і бронювань за категоріями), звернення з форми контактів, керування бронюваннями (пошук за кодом / гостем / номером, фільтр за статусом, пагінація, експорт у CSV, підтвердити / завершити / скасувати), промокоди (створення, термін дії, ліміт використань, мінімум ночей, вимкнення), CRUD номерів з попереднім переглядом картки, керування користувачами (роль, блокування) |
+| Адміністратор | статистика (дохід, завантаженість, заїзди, графіки доходу за місяцями і бронювань за категоріями), звернення з форми контактів, бронювання за телефонним дзвінком для гостя (ім’я, телефон, одразу підтверджене), керування бронюваннями (пошук за кодом / гостем / номером, фільтр за статусом, пагінація, експорт у CSV, підтвердити / завершити / скасувати), промокоди (створення, термін дії, ліміт використань, мінімум ночей, вимкнення), CRUD номерів з попереднім переглядом картки, керування користувачами (роль, блокування) |
 
 ## Технології
 
@@ -140,11 +140,12 @@ hotel-booking/
 | GET | /api/rooms/:id/quote | усі | доступність і детальний розрахунок; параметри `checkIn, checkOut, guests, promo, extras` |
 | GET | /api/rooms/:id/calendar | усі | ціна і зайнятість кожної ночі; параметри `from, days` (до 120) |
 | GET / POST | /api/rooms/:id/reviews | усі / клієнт | відгуки |
-| POST | /api/bookings | клієнт | створити бронювання (статус `pending`); тіло `roomId, checkIn, checkOut, guests, extras[], promo, note` |
+| POST | /api/bookings | клієнт (не адмін) | створити бронювання (статус `pending`); тіло `roomId, checkIn, checkOut, guests, extras[], promo, note` |
 | GET | /api/bookings/my | клієнт | мої бронювання |
 | PATCH | /api/bookings/:id/cancel | клієнт | скасувати |
 | GET | /api/admin/stats | адмін | статистика |
 | GET / PATCH | /api/admin/bookings[/:id] | адмін | список (`status`, пошук `q`), зміна статусу |
+| POST | /api/admin/bookings | адмін | бронювання за дзвінком: поля бронювання + `guest { name, phone, email? }`, статус `confirmed` |
 | GET / POST / PUT / DELETE | /api/admin/promos[/:id] | адмін | CRUD промокодів |
 | GET / POST / PUT / DELETE | /api/admin/rooms[/:id] | адмін | CRUD номерів |
 | GET / PATCH | /api/admin/users[/:id] | адмін | користувачі, роль, блокування |
@@ -157,7 +158,7 @@ hotel-booking/
 
 - **User** `{ id, name, email, phone, passwordHash, role: user|admin, blocked, favorites[] → Room, createdAt, updatedAt }`
 - **Room** `{ id, number, title, type: standard|deluxe|family|suite, description, pricePerNight, capacity, beds, area, floor, amenities[], image, gallery[], active, createdAt, updatedAt }`
-- **Booking** `{ id, code, userId → User, roomId → Room, checkIn, checkOut, guests, nights, pricePerNight, accommodation, discount, promoCode, promoDiscount, extras[{ key, label, amount, included }], extrasTotal, totalPrice, note, status: pending|confirmed|cancelled|completed, createdAt, updatedAt }`
+- **Booking** `{ id, code, userId → User | null, guest { name, phone, email } | null, source: site|phone, createdBy, roomId → Room, checkIn, checkOut, guests, nights, pricePerNight, accommodation, discount, promoCode, promoDiscount, extras[{ key, label, amount, included }], extrasTotal, totalPrice, note, status: pending|confirmed|cancelled|completed, createdAt, updatedAt }`
 - **Review** `{ id, userId → User, roomId → Room, rating 1..5, text, createdAt }`
 - **Message** `{ id, name, email, phone, text, status: new|answered, createdAt }`
 - **Promo** `{ id, code, percent 1..50, description, validFrom, validTo, maxUses, uses, minNights, active }`

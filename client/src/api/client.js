@@ -78,6 +78,7 @@ api.sendMessage = (data) => request('POST', '/messages', data);
 api.admin.messages = () => request('GET', '/admin/messages');
 api.admin.setMessageStatus = (id, status) => request('PATCH', `/admin/messages/${id}`, { status });
 api.admin.deleteMessage = (id) => request('DELETE', `/admin/messages/${id}`);
+api.admin.createBooking = (data) => request('POST', '/admin/bookings', data);
 api.admin.promos = () => request('GET', '/admin/promos');
 api.admin.createPromo = (data) => request('POST', '/admin/promos', data);
 api.admin.updatePromo = (id, data) => request('PUT', `/admin/promos/${id}`, data);

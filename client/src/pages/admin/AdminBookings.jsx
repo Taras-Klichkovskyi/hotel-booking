@@ -5,17 +5,20 @@ import Alert from '../../components/Alert.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import EmptyState from '../../components/EmptyState.jsx';
 import Pagination from '../../components/Pagination.jsx';
+import PhoneBookingForm from './PhoneBookingForm.jsx';
 import { STATUS, formatDate, formatMoney } from '../../utils/format.js';
 
 const PAGE_SIZE = 20;
 
 // Експорт поточного (відфільтрованого) списку в CSV для Excel.
 function exportCsv(list) {
-  const head = ['Код', 'Гість', 'Email', 'Номер', 'Заїзд', 'Виїзд', 'Ночей', 'Гостей', 'Послуги', 'Промокод', 'Сума', 'Статус', 'Створено'];
+  const head = ['Код', 'Гість', 'Email', 'Телефон', 'Джерело', 'Номер', 'Заїзд', 'Виїзд', 'Ночей', 'Гостей', 'Послуги', 'Промокод', 'Сума', 'Статус', 'Створено'];
   const rows = list.map((b) => [
     b.code || '',
     b.user?.name || '',
     b.user?.email || '',
+    b.user?.phone || '',
+    b.source === 'phone' ? 'дзвінок' : 'сайт',
     b.room?.number || '',
     b.checkIn,
     b.checkOut,
@@ -45,6 +48,8 @@ export default function AdminBookings() {
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [showForm, setShowForm] = useState(false);
+  const [created, setCreated] = useState(null);
 
   // Пошук із затримкою 300 мс, щоб не надсилати запит на кожну літеру.
   useEffect(() => {
@@ -90,6 +95,9 @@ export default function AdminBookings() {
               <option key={k} value={k}>{v.label}</option>
             ))}
           </select>
+          <button className="btn btn-primary btn-sm" onClick={() => setShowForm((v) => !v)}>
+            <i className="bi bi-telephone-plus me-1" />Нове бронювання
+          </button>
           <button className="btn btn-outline-secondary btn-sm" onClick={() => setReloadKey((k) => k + 1)} title="Оновити список">
             <i className="bi bi-arrow-clockwise" />
           </button>
@@ -99,6 +107,23 @@ export default function AdminBookings() {
         </div>
       </div>
       <Alert onClose={() => setError('')}>{error}</Alert>
+      {created && (
+        <Alert type="success" onClose={() => setCreated(null)}>
+          Бронювання {created.code} для гостя {created.guest?.name} створено і підтверджено.
+        </Alert>
+      )}
+      {showForm && (
+        <PhoneBookingForm
+          onClose={() => setShowForm(false)}
+          onCreated={(b) => {
+            setCreated(b);
+            setShowForm(false);
+            setStatus('');
+            setQuery('');
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
       {list === null ? (
         <Loader />
       ) : list.length === 0 ? (
@@ -123,7 +148,8 @@ export default function AdminBookings() {
                   <td className="font-monospace text-nowrap">{b.code || '—'}</td>
                   <td>
                     <div>{b.user?.name || '—'}</div>
-                    <div className="text-muted">{b.user?.email}</div>
+                    <div className="text-muted">{b.user?.email || b.user?.phone}</div>
+                    {b.source === 'phone' && <span className="badge text-bg-light border"><i className="bi bi-telephone me-1" />за дзвінком</span>}
                   </td>
                   <td>№ {b.room?.number || '—'}</td>
                   <td>

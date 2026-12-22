@@ -315,3 +315,37 @@ test('нове бронювання першим у списку адмініс�
   const now = new Date().toISOString();
   assert.ok(list.every((b) => b.createdAt <= now), 'жодне бронювання не створене в майбутньому');
 });
+
+test('бронювання за телефонним дзвінком: адміністратор оформлює для гостя', async () => {
+  const admin = await login('admin@hotel.ua', 'admin123');
+  const room = (await api('GET', '/api/rooms')).data.rooms.find((r) => r.number === '301');
+  const stay = { roomId: room.id, checkIn: addDays(t, 320), checkOut: addDays(t, 323), guests: 2 };
+  // Адміністратор не може бронювати «на себе» через клієнтський маршрут.
+  const self = await api('POST', '/api/bookings', { token: admin, body: stay });
+  assert.equal(self.status, 403);
+  const badPhone = await api('POST', '/api/admin/bookings', { token: admin, body: { ...stay, guest: { name: 'Гість', phone: 'abc' } } });
+  assert.equal(badPhone.status, 400);
+  const phone = await api('POST', '/api/admin/bookings', {
+    token: admin,
+    body: { ...stay, extras: ['parking'], guest: { name: 'Остап Вишня', phone: '+380 67 000 11 22' } },
+  });
+  assert.equal(phone.status, 201);
+  assert.equal(phone.data.booking.status, 'confirmed');
+  assert.equal(phone.data.booking.source, 'phone');
+  assert.equal(phone.data.booking.userId, null);
+  const list = (await api('GET', '/api/admin/bookings?q=Вишня', { token: admin })).data.bookings;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].user.name, 'Остап Вишня');
+  // Ті самі дати вже зайняті.
+  const conflict = await api('POST', '/api/admin/bookings', { token: admin, body: { ...stay, guest: { name: 'Інший', phone: '+380670001133' } } });
+  assert.equal(conflict.status, 409);
+  // Якщо email гостя належить клієнту, бронювання з’являється в його кабінеті.
+  const forClient = await api('POST', '/api/admin/bookings', {
+    token: admin,
+    body: { ...stay, checkIn: addDays(t, 330), checkOut: addDays(t, 331), guests: 1, guest: { name: 'Софія Лисенко', phone: '+380 66 777 88 99', email: 'SOFIA@hotel.ua' } },
+  });
+  assert.equal(forClient.status, 201);
+  const sofia = await login('sofia@hotel.ua', 'user123');
+  const mine = (await api('GET', '/api/bookings/my', { token: sofia })).data.bookings;
+  assert.ok(mine.some((b) => b.id === forClient.data.booking.id));
+});

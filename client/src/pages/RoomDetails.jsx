@@ -17,7 +17,7 @@ export default function RoomDetails() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
 
   const [room, setRoom] = useState(null);
   const [error, setError] = useState('');
@@ -212,7 +212,15 @@ export default function RoomDetails() {
               <span className="room-card__price fs-4">{formatMoney(room.pricePerNight)}</span>
               <span className="text-muted"> / ніч</span>
             </div>
-            {success ? (
+            {isAdmin ? (
+              <div className="small text-muted">
+                <i className="bi bi-info-circle me-1" />
+                Ви увійшли як адміністратор. Бронювання для гостя, який телефонує в готель, оформлюється в адмінпанелі.
+                <Link to="/admin?tab=bookings" className="btn btn-outline-primary btn-sm w-100 mt-2">
+                  <i className="bi bi-telephone-plus me-1" />Бронювання за дзвінком
+                </Link>
+              </div>
+            ) : success ? (
               <div className="text-center py-3">
                 <i className="bi bi-check-circle-fill text-success display-5" />
                 <h5 className="mt-2">Бронювання створено!</h5>
